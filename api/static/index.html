@@ -306,7 +306,11 @@ $('#btnExportCsv').onclick = ()=>{
   const d = state.lastAnalysis; if(!d) return;
   const head = ['id','text','clean_text','product','pred_category','category_confidence','needs_review','urgency','urgency_score','urgency_reasons','topic_id','topic_label','topic_keywords','pii_types'];
   const escCsv = v => `"${String(v??'').replace(/"/g,'""')}"`;
-  const csv = [head.join(',')].concat(d.rows.map(r=>head.map(h=>escCsv(Array.isArray(r[h])?r[h].join('|'):r[h]))).join(','))).join('\n');
+  const lines = [head.join(',')];
+  for (const r of d.rows) {
+    lines.push(head.map(h => escCsv(Array.isArray(r[h]) ? r[h].join('|') : r[h])).join(','));
+  }
+  const csv = lines.join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
   a.download = (d.file||'analyse').replace(/\.\w+$/,'')+'_resultats.csv';
