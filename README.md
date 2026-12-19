@@ -109,6 +109,12 @@ python flows/pipeline.py --input data/raw/sample.csv
 docker compose up --build
 ```
 
+### Démo complète
+
+```bash
+bash scripts/demo.sh        # stack → train → registry → promotion → predict → drift
+```
+
 ### K8s local (kind + Terraform)
 
 ```bash
