@@ -28,24 +28,104 @@ def split_train_test(df: pd.DataFrame, test_size: float = 0.2,
     return train.reset_index(drop=True), test.reset_index(drop=True)
 
 
+def split_train_val_test(df: pd.DataFrame, val_size: float = 0.1,
+                         test_size: float = 0.2, label_col: str = "label") -> tuple:
+    """Split stratifié en 3 parties : train / validation / test.
+
+    La validation sert au suivi MLflow (early stopping, métriques intermédiaires)
+    et le test reste intouché jusqu'à l'évaluation finale — évite une évaluation
+    trompeuse par réutilisation du même holdout.
+    """
+    train_val, test = train_test_split(
+        df, test_size=test_size, random_state=SEED, stratify=df[label_col])
+    train, val = train_test_split(
+        train_val, test_size=val_size / (1 - test_size), random_state=SEED,
+        stratify=train_val[label_col])
+    return (train.reset_index(drop=True), val.reset_index(drop=True),
+            test.reset_index(drop=True))
+
+
+def evaluate_dummy_baseline(train: pd.DataFrame, test: pd.DataFrame,
+                            text_col: str = "clean_text",
+                            label_col: str = "label") -> dict:
+    """Baseline de référence : DummyClassifier (classe majoritaire / stratifié).
+
+    Sert de point de comparaison : un modèle qui ne bat pas ce seuil n'apporte
+    rien. Stratégie 'stratified' = proportions des classes du train.
+    """
+    from sklearn.dummy import DummyClassifier
+
+    dummy = DummyClassifier(strategy="stratified", random_state=SEED)
+    dummy.fit(train[[text_col]], train[label_col])
+    probs = dummy.predict_proba(test[[text_col]])
+    pred_labels = [dummy.classes_[i] for i in probs.argmax(axis=1)]
+    metrics = evaluate_classifier(test[label_col].tolist(), pred_labels, probs)
+    metrics["n_train"], metrics["n_test"] = len(train), len(test)
+    return metrics
+
+
+def log_eval_to_mlflow(results: dict, params: dict | None = None,
+                       run_name: str = "classification-eval") -> str | None:
+    """Log les métriques d'évaluation dans MLflow tracking.
+
+    Retourne l'URI du run, ou None si MLflow est indisponible.
+    Nécessite un serveur/SQLite backend : ``mlflow ui`` ou tracking URI configuré.
+    """
+    try:
+        import mlflow
+    except ImportError:
+        return None
+    try:
+        mlflow.set_experiment("complaintiq-classification")
+        with mlflow.start_run(run_name=run_name):
+            if params:
+                mlflow.log_params(params)
+            for model_name, m in results.items():
+                if isinstance(m, dict) and "f1_macro" in m:
+                    prefix = model_name.lower().replace("_", "-")
+                    mlflow.log_metric(f"{prefix}.f1_macro", m["f1_macro"])
+                    mlflow.log_metric(f"{prefix}.precision_macro", m["precision_macro"])
+                    mlflow.log_metric(f"{prefix}.recall_macro", m["recall_macro"])
+                    if "log_loss" in m:
+                        mlflow.log_metric(f"{prefix}.log_loss", m["log_loss"])
+            return mlflow.active_run().info.run_id
+    except Exception:
+        return None
+
+
 def run_classification_eval(df: pd.DataFrame, text_col: str = "clean_text",
                             label_col: str = "issue", out_dir: str | Path = "data/processed/evaluation",
                             use_transformer: bool = True) -> dict:
     """Compare baseline TF-IDF vs DistilBERT sur un split train/test.
 
     Returns:
-        Dict de métriques ``{"baseline": {...}, "transformer": {...}|None}``.
+        Dict de métriques ``{"dummy_baseline": {...}, "baseline": {...},
+        "transformer": {...}|None}``.
     """
     df = prepare_labels(df, label_col=label_col)
-    train, test = split_train_test(df)
     results: dict = {}
 
-    # --- Baseline ---
+    # --- Split 3-way : train / val / test ---
+    train, val, test = split_train_val_test(df, label_col="label")
+
+    # --- Baseline de référence (DummyClassifier stratifié) ---
+    results["dummy_baseline"] = evaluate_dummy_baseline(train, test)
+
+    # --- Baseline TF-IDF ---
     base = BaselineClassifier().fit(train[text_col], train["label"])
     probs = base.predict_proba(test[text_col])
     preds = [str(base.classes_[i]) for i in probs.argmax(axis=1)]
     results["baseline"] = evaluate_classifier(test["label"].tolist(), preds, probs)
-    results["baseline"]["n_train"], results["baseline"]["n_test"] = len(train), len(test)
+    results["baseline"]["n_train"], results["baseline"]["n_test"] = (
+        len(train), len(test))
+
+    # --- Tracking MLflow (si configuré) ---
+    run_id = log_eval_to_mlflow(results, params={
+        "label_col": label_col, "seed": SEED,
+        "n_train": len(train), "n_val": len(val), "n_test": len(test),
+    })
+    if run_id:
+        results["mlflow_run_id"] = run_id
 
     # --- Transformer (optionnel) ---
     results["transformer"] = None

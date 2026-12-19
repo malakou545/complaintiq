@@ -39,3 +39,10 @@ Thumbs.db
 
 # Feast registry
 feast_repo/data/
+feast_repo/data/registry.db
+feast_repo/data/online_store.db
+
+# DVC local cache/tmp
+.dvc/cache/
+.dvc/tmp/
+.dvc/config.local

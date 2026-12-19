@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: complaintiq-api
+  namespace: complaintiq
+  labels:
+    app: complaintiq-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: complaintiq-api
+  template:
+    metadata:
+      labels:
+        app: complaintiq-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/complaintiq/complaintiq-api:latest
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: complaintiq-config
+            - secretRef:
+                name: complaintiq-secrets
+          env:
+            - name: PREDICTIONS_DB
+              value: /data/predictions.db
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: complaintiq-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: complaintiq-data
+  namespace: complaintiq
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: complaintiq-api
+  namespace: complaintiq
+spec:
+  selector:
+    app: complaintiq-api
+  ports:
+    - port: 80
+      targetPort: 8000
+  type: ClusterIP

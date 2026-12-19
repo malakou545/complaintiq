@@ -1,0 +1,87 @@
+# Entraîne le modèle de catégorisation et l'enregistre dans MLflow Model Registry.
+# Usage : python scripts/register_model.py data/raw/sample.csv
+#
+# Le modèle est loggé comme artefact MLflow, enregistré sous le nom
+# "complaintiq-classifier", puis taggé avec ses métriques de test.
+# Promotion vers Staging/Production : voir scripts/promote_model.py.
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import joblib
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from src.classify import BaselineClassifier, evaluate_classifier, prepare_labels
+from src.evaluate import split_train_val_test, log_eval_to_mlflow
+from src.loader import load_complaints
+from src.preprocess import preprocess
+
+MODEL_NAME = "complaintiq-classifier"
+SEED = 42
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Entraîne + enregistre le modèle (MLflow).")
+    ap.add_argument("input", help="CSV/Excel/JSON de réclamations")
+    ap.add_argument("--label-col", default="issue")
+    ap.add_argument("--model-uri", default=None,
+                    help="URI de tracking MLflow (défaut : ./mlruns local)")
+    args = ap.parse_args()
+
+    try:
+        import mlflow
+    except ImportError:
+        sys.exit("mlflow non installé : pip install mlflow")
+
+    if args.model_uri:
+        mlflow.set_tracking_uri(args.model_uri)
+
+    df = preprocess(load_complaints(args.input), anonymize=True)
+    df = prepare_labels(df, label_col=args.label_col)
+    train, val, test = split_train_val_test(df, label_col="label")
+
+    clf = BaselineClassifier().fit(train["clean_text"], train["label"])
+    probs = clf.predict_proba(test["clean_text"])
+    preds = [str(clf.classes_[i]) for i in probs.argmax(axis=1)]
+    metrics = evaluate_classifier(test["label"].tolist(), preds, probs)
+
+    mlflow.set_experiment("complaintiq-classification")
+    with mlflow.start_run(run_name="register-baseline") as run:
+        mlflow.log_params({"model": "tfidf-logreg", "C": 4.0,
+                           "seed": SEED, "label_col": args.label_col,
+                           "n_train": len(train), "n_val": len(val),
+                           "n_test": len(test)})
+        for k in ("f1_macro", "precision_macro", "recall_macro", "log_loss"):
+            if k in metrics:
+                mlflow.log_metric(k, metrics[k])
+
+        # Sauvegarde locale puis log de l'artefact
+        local = Path("models") / f"classifier_{run.info.run_id}"
+        local.mkdir(parents=True, exist_ok=True)
+        joblib.dump(clf.pipeline, local / "model.joblib")
+        pd.Series({"classes": clf.classes_.tolist()}).to_json(local / "classes.json")
+        mlflow.log_artifacts(str(local), artifact_path="classifier")
+
+        # Enregistrement dans le Model Registry
+        model_info = mlflow.register_model(
+            f"runs:/{run.info.run_id}/classifier/model.joblib",
+            MODEL_NAME,
+            await_registration_for=60,
+        )
+        client = mlflow.tracking.MlflowClient()
+        client.transition_model_version_stage(
+            name=MODEL_NAME,
+            version=model_info.version,
+            stage="Staging",
+        )
+        print(f"Modèle v{model_info.version} enregistré → stage Staging")
+        print(f"Run : {run.info.run_id} | F1 macro : {metrics['f1_macro']:.3f}")
+
+
+if __name__ == "__main__":
+    main()

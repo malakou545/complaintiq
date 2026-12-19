@@ -1,0 +1,12 @@
+FROM python:3.11-slim
+
+RUN pip install --no-cache-dir "mlflow>=2.12" "boto3>=1.34"
+
+WORKDIR /mlruns
+EXPOSE 5000
+
+# Backend store SQLite + artifact store local (volume ./mlruns)
+CMD ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", \
+     "--backend-store-uri", "sqlite:////mlflow/mlflow.db", \
+     "--default-artifact-root", "/mlruns", \
+     "--serve-artifacts", "--allowed-hosts", "*"]

@@ -1,0 +1,33 @@
+name: CD
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to registry
+        env:
+          REGISTRY: ghcr.io
+          USERNAME: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${TOKEN}" | docker login "${REGISTRY}" -u "${USERNAME}" --password-stdin
+
+      - name: Build and push API image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}/complaintiq-api
+        run: |
+          docker build -f Dockerfile.api -t "${IMAGE}:${GITHUB_REF_NAME}" .
+          docker push "${IMAGE}:${GITHUB_REF_NAME}"
+
+      - name: Deploy (kubectl)
+        env:
+          KUBECONFIG: ${{ secrets.KUBECONFIG }}
+        run: |
+          kubectl set image deployment/complaintiq-api \
+            api="ghcr.io/${{ github.repository }}/complaintiq-api:${GITHUB_REF_NAME}"
+          kubectl rollout status deployment/complaintiq-api

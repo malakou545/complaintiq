@@ -1,0 +1,5 @@
+# DVC : ne pas tracker les fichiers déjà versionnés ou générés
+data/raw/sample.csv
+data/processed/complaintiq_results.xlsx
+data/processed/evaluation/
+models/

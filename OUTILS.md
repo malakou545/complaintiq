@@ -52,6 +52,55 @@
 | Docker (`python:3.11-slim`) | Conteneurisation + healthcheck |
 | `requests` | Téléchargement de l'échantillon CFPB |
 
+## Stack MLOps (ajouts)
+
+### Orchestration / tracking / registry
+
+| Outil | Rôle |
+|---|---|
+| Poetry (`pyproject.toml`) | Gestion des dépendances + environnements |
+| Git / GitHub | Versioning du code + CI/CD |
+| MLflow Tracking | Log des expériences et métriques (`src/evaluate.py`) |
+| MLflow Model Registry | Versions de modèles, stages Staging/Production/Archived, promotion + rollback (`scripts/register_model.py`, `scripts/promote_model.py`) |
+| DVC | Versioning des datasets et artefacts (remote local) |
+| Prefect | Orchestration des flows du pipeline (`flows/pipeline.py`) |
+
+### Serving / API
+
+| Outil | Rôle |
+|---|---|
+| FastAPI | API REST de prédictions (`api/main.py`) |
+| Uvicorn | Serveur ASGI |
+| SQLite | Persistance des prédictions + version du modèle utilisée |
+| Clé API (`X-API-Key`) | Authentification des appels de prédiction |
+| `prometheus-fastapi-instrumentator` | Métriques HTTP exposées sur `/metrics` |
+
+### Validation / qualité des données
+
+| Outil | Rôle |
+|---|---|
+| Pandera | Schémas de validation (raw, processed, predictions) — `src/schemas.py` |
+| Evidently | Détection de dérive des données (`scripts/monitor_drift.py`) |
+| DummyClassifier | Baseline de référence pour évaluer le vrai modèle |
+
+### Monitoring / observabilité
+
+| Outil | Rôle |
+|---|---|
+| Prometheus | Scraping des métriques de l'API |
+| Grafana | Dashboards de supervision ( provisioning auto ) |
+
+### Infrastructure / déploiement
+
+| Outil | Rôle |
+|---|---|
+| Docker + Compose | Conteneurs API, MLflow, Prometheus, Grafana |
+| Kubernetes (manifests) | Déploiement API + MLflow (`k8s/`) |
+| kind | Cluster K8s local pour le labo |
+| Terraform | Provisioning du cluster kind + manifests (`terraform/`) |
+| GitHub Actions | CI (lint + tests + build) et CD (push image + deploy) |
+| Feast | Feature store (features partagées train/serve) |
+
 ## Technologies transverses
 
 - **Python 3.10+** (Docker : 3.11)
