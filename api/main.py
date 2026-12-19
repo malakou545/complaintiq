@@ -21,7 +21,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
 
@@ -172,6 +172,15 @@ class PredictionOut(BaseModel):
 
 
 # ------------------------------------------------------------------- routes
+
+_UI_PATH = Path(__file__).parent / "static" / "index.html"
+
+
+@app.get("/", response_class=HTMLResponse)
+def ui() -> HTMLResponse:
+    """Interface web du dashboard (une page, sans build)."""
+    return HTMLResponse(_UI_PATH.read_text(encoding="utf-8"))
+
 
 @app.get("/health")
 def health() -> dict:

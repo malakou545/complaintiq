@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ComplaintIQ — Analyse de réclamations</title>
+<style>
+  :root{
+    --bg:#0b1020; --card:#131a2e; --card2:#0f1526; --border:#24304f;
+    --text:#e6ebf7; --muted:#8b97b8; --accent:#6366f1; --accent2:#22d3ee;
+    --high:#ef4444; --medium:#f59e0b; --low:#22c55e; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
+  h1{font-size:22px;font-weight:700}
+  .sub{color:var(--muted);font-size:13px}
+  .badges{display:flex;gap:8px;flex-wrap:wrap}
+  .badge{font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--muted);display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--low)}
+  .dot.off{background:var(--high)}
+  .grid{display:grid;grid-template-columns:1fr;gap:20px}
+  @media(min-width:960px){.grid{grid-template-columns:5fr 7fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+  .card h2{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  textarea{width:100%;min-height:180px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:12px;font-family:inherit;font-size:14px;line-height:1.6;resize:vertical}
+  textarea:focus{outline:none;border-color:var(--accent)}
+  .row{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+  input[type=password],input[type=text]{background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:9px 12px;font-size:13px}
+  input:focus{outline:none;border-color:var(--accent)}
+  button{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;border:none;border-radius:10px;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s}
+  button:hover{filter:brightness(1.15);transform:translateY(-1px)}
+  button.ghost{background:transparent;border:1px solid var(--border);color:var(--muted);font-weight:500}
+  button.ghost:hover{color:var(--text);border-color:var(--accent)}
+  button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .hint{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--border)}
+  td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tr:last-child td{border-bottom:none}
+  .txt{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1e293b;color:#cbd5e1}
+  .urg{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .urg.high{background:rgba(239,68,68,.15);color:var(--high)}
+  .urg.medium{background:rgba(245,158,11,.15);color:var(--medium)}
+  .urg.low{background:rgba(34,197,94,.15);color:var(--low)}
+  .bar{width:90px;height:6px;background:#1e293b;border-radius:99px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:99px}
+  .empty{color:var(--muted);text-align:center;padding:30px;font-size:14px}
+  .err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;border-radius:10px;padding:12px 14px;font-size:13px;margin-top:14px;display:none}
+  .ok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);color:#86efac;border-radius:10px;padding:12px 14px;font-size:13px;margin-top:14px;display:none}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:r .7s linear infinite;vertical-align:-2px;margin-right:8px}
+  @keyframes r{to{transform:rotate(360deg)}}
+  .conf{font-size:12px;color:var(--muted)}
+  footer{margin-top:28px;text-align:center;color:var(--muted);font-size:12px}
+  .section-title{margin:22px 0 12px;font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">C</div>
+      <div>
+        <h1>ComplaintIQ</h1>
+        <div class="sub">Analyse intelligente de réclamations clients — API de prédictions</div>
+      </div>
+    </div>
+    <div class="badges" id="badges">
+      <span class="badge"><span class="dot off" id="apiDot"></span><span id="apiState">connexion…</span></span>
+      <span class="badge" id="modelBadge">modèle : …</span>
+    </div>
+  </header>
+
+  <div class="err" id="err"></div>
+  <div class="ok" id="okMsg"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Nouvelle analyse</h2>
+      <textarea id="input" placeholder="Une réclamation par ligne…
+
+Ex : unauthorized charge on my credit card, I will hire a lawyer&#10;Ex : my mortgage payment was debited twice this month&#10;Ex : question about my account fees"></textarea>
+      <div class="row">
+        <input type="password" id="apiKey" placeholder="Clé API (X-API-Key)" style="flex:1;min-width:200px">
+        <button class="ghost" id="btnSample">Exemple</button>
+      </div>
+      <div class="row">
+        <button id="btnPredict">Analyser</button>
+        <span class="hint" id="lineCount">0 réclamation(s)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Résultats</h2>
+      <div id="results"><div class="empty">Les prédictions apparaîtront ici.</div></div>
+    </div>
+  </div>
+
+  <div class="section-title">Historique des prédictions <button class="ghost" id="btnRefresh" style="padding:6px 14px;font-size:12px">Actualiser</button></div>
+  <div class="card">
+    <div id="history"><div class="empty">Chargement…</div></div>
+  </div>
+
+  <footer>ComplaintIQ · FastAPI · Prédictions persistées en SQLite avec version du modèle</footer>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { apiKey: localStorage.getItem('ciq_api_key') || 'changeme' };
+$('#apiKey').value = state.apiKey;
+$('#apiKey').addEventListener('input', e => { state.apiKey = e.target.value; localStorage.setItem('ciq_api_key', state.apiKey); });
+
+function showErr(m){ const e=$('#err'); e.textContent=m; e.style.display='block'; $('#okMsg').style.display='none'; }
+function showOk(m){ const e=$('#okMsg'); e.textContent=m; e.style.display='block'; $('#err').style.display='none'; }
+function hideMsgs(){ $('#err').style.display='none'; $('#okMsg').style.display='none'; }
+
+async function api(path, opts={}){
+  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-API-Key':state.apiKey,...(opts.headers||{})}});
+  if(!r.ok){ const t = await r.text(); throw new Error(r.status===401?'Clé API invalide (401)':`Erreur ${r.status}: ${t.slice(0,150)}`); }
+  return r.json();
+}
+
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function refreshStatus(){
+  try{
+    const h = await fetch('/health').then(r=>r.json());
+    $('#apiDot').classList.remove('off'); $('#apiState').textContent='API en ligne';
+    $('#modelBadge').textContent = `modèle : ${h.model_version||'?'}`;
+  }catch{ $('#apiDot').classList.add('off'); $('#apiState').textContent='API hors ligne'; }
+}
+
+function lines(){ return $('#input').value.split('\n').map(s=>s.trim()).filter(Boolean); }
+$('#input').addEventListener('input', ()=>{ $('#lineCount').textContent = `${lines().length} réclamation(s)`; });
+
+const SAMPLE = `unauthorized charge on my credit card, I will hire a lawyer
+my mortgage payment was debited twice this month, bank refuses refund
+question about my monthly statement fee, no dispute
+escrow payment not applied for 8 months, $12000 missing from account
+collection agency calls me 8 times a day at work, this is harassment`;
+$('#btnSample').onclick = ()=>{ $('#input').value=SAMPLE; $('#input').dispatchEvent(new Event('input')); };
+
+$('#btnPredict').onclick = async ()=>{
+  hideMsgs();
+  const ls = lines();
+  if(!ls.length){ showErr('Écris au moins une réclamation (une par ligne).'); return; }
+  const btn = $('#btnPredict'); btn.disabled=true;
+  btn.innerHTML='<span class="spin"></span>Analyse en cours…';
+  try{
+    const ts = Date.now();
+    const complaints = ls.map((t,i)=>({id:`UI-${ts}-${i+1}`, text:t}));
+    const preds = await api('/predict',{method:'POST',body:JSON.stringify({complaints})});
+    renderResults(preds);
+    showOk(`${preds.length} prédiction(s) générée(s) et enregistrée(s).`);
+    loadHistory(); refreshStatus();
+  }catch(e){ showErr(e.message); }
+  btn.disabled=false; btn.textContent='Analyser';
+};
+
+function urgencyBadge(u){
+  const cls = (u||'').toLowerCase();
+  const map={high:'high',medium:'medium',low:'low'};
+  return `<span class="urg ${map[cls]||''}">${esc(u||'—')}</span>`;
+}
+function confBar(c){
+  const pct = Math.round((c||0)*100);
+  return `<span class="bar"><i style="width:${pct}%"></i></span><span class="conf">${pct}%</span>`;
+}
+
+function renderResults(preds){
+  const el = $('#results');
+  if(!preds.length){ el.innerHTML='<div class="empty">Aucun résultat.</div>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Réclamation</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th></tr></thead><tbody>`+
+    preds.map(p=>`<tr>
+      <td class="txt" title="${esc(p.id)}">${esc(p.id)}</td>
+      <td><span class="chip">${esc(p.pred_category||'—')}</span></td>
+      <td>${confBar(p.category_confidence)}</td>
+      <td>${urgencyBadge(p.urgency)}</td>
+    </tr>`).join('')+'</tbody></table>';
+}
+
+async function loadHistory(){
+  const el = $('#history');
+  try{
+    const d = await api('/predictions?limit=50');
+    if(!d.predictions?.length){ el.innerHTML='<div class="empty">Aucune prédiction enregistrée.</div>'; return; }
+    el.innerHTML = `<table><thead><tr><th>Date</th><th>Texte</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th><th>Modèle</th></tr></thead><tbody>`+
+      d.predictions.map(p=>{
+        const dte = (p.prediction_ts||'').replace('T',' ').slice(0,19);
+        return `<tr>
+          <td class="conf">${esc(dte)}</td>
+          <td class="txt" title="${esc(p.text)}">${esc(p.text)}</td>
+          <td><span class="chip">${esc(p.pred_category||'—')}</span></td>
+          <td>${confBar(p.category_confidence)}</td>
+          <td>${urgencyBadge(p.urgency)}</td>
+          <td class="conf">${esc(p.model_version)}</td>
+        </tr>`;}).join('')+'</tbody></table>';
+  }catch(e){ el.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+
+$('#btnRefresh').onclick = loadHistory;
+refreshStatus(); loadHistory();
+setInterval(refreshStatus, 30000);
+</script>
+</body>
+</html>
