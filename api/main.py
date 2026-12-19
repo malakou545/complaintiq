@@ -270,15 +270,22 @@ def analyze(file: UploadFile = File(...)) -> dict:
         has_labels = "issue" in df.columns
         clf = None
         if has_labels:
-            from src.classify import BaselineClassifier, prepare_labels
-            labeled = prepare_labels(df, label_col="issue")
-            labeled = labeled[labeled["label"] != "Other"]
-            clf = BaselineClassifier().fit(
-                labeled["clean_text"], labeled["label"])
-            preds = clf.predict(df["clean_text"], threshold=CONFIDENCE_THRESHOLD)
-            df["pred_category"] = [p.label for p in preds]
-            df["category_confidence"] = [round(p.confidence, 4) for p in preds]
-            df["needs_review"] = [p.review for p in preds]
+            try:
+                from src.classify import BaselineClassifier, prepare_labels
+                labeled = prepare_labels(df, label_col="issue")
+                labeled = labeled[labeled["label"] != "Other"]
+                clf = BaselineClassifier().fit(
+                    labeled["clean_text"], labeled["label"])
+                preds = clf.predict(df["clean_text"], threshold=CONFIDENCE_THRESHOLD)
+                df["pred_category"] = [p.label for p in preds]
+                df["category_confidence"] = [round(p.confidence, 4) for p in preds]
+                df["needs_review"] = [p.review for p in preds]
+            except Exception:
+                # Une seule classe ou données insuffisantes : pas de
+                # catégorisation, le reste du pipeline continue.
+                df["pred_category"] = None
+                df["category_confidence"] = None
+                df["needs_review"] = False
         else:
             df["pred_category"] = None
             df["category_confidence"] = None

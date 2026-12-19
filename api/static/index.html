@@ -238,7 +238,8 @@ async function runSampleAnalysis(){
     ...Array.from({length:60},(_,i)=>{
       const t=["fraudulent charge on my card, hiring a lawyer","duplicate charge of $89 on my statement","escrow account not funded for 8 months, $12000 missing","collection agency calls 8 times a day, harassment","question about my monthly account fees","mortgage payment debited twice, bank refuses refund","identity theft: loans taken in my name","wire transfer of $8000 never arrived after 15 days","overdraft fees $45/day for 3 weeks","ATM debited my account without dispensing cash"][i%10];
       const p=["Credit card","Mortgage","Checking or savings account","Debt collection","Banking services","Money transfer"][i%6];
-      return `2025-11-${String(1+i%28).padStart(2,'0')},${p},General,Banque X,"${t}",IDF`;
+      const issues=["Fraud","Billing dispute","Funds availability","Harassment","Fees","Payment processing","Identity theft","Transfer delay","Overdraft","ATM dispute"];
+      return `2025-11-${String(1+i%28).padStart(2,'0')},${p},${issues[i%10]},Banque X,"${t}",IDF`;
     })].join('\n');
   const fd = new FormData();
   fd.append('file', new Blob([csv],{type:'text/csv'}), 'exemple.csv');
