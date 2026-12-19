@@ -25,7 +25,11 @@ data/processed/*
 !data/processed/.gitkeep
 data/annotations/*
 !data/annotations/.gitkeep
-data/**/*.dvc
+!data/raw/**/*.dvc
+!data/processed/**/*.dvc
+!data/annotations/**/*.dvc
+dvc-remote/
+predictions.db
 
 # OS / IDE
 .DS_Store

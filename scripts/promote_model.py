@@ -69,9 +69,9 @@ def rollback(client=None) -> None:
     if not prod:
         sys.exit("Aucune version en Production : rien à rollback.")
     current = max(prod, key=lambda v: int(v.version))
-    previous = [v for v in versions
-                if int(v.version) < int(current.version)
-                and v.current_stage != "Archived"]
+    # Cible = version la plus récente avant la courante, quel que soit son stage
+    # (une version archivée peut être réactivée par la transition).
+    previous = [v for v in versions if int(v.version) < int(current.version)]
     if not previous:
         sys.exit(f"Version {current.version} est la plus ancienne : rollback impossible.")
     target = max(previous, key=lambda v: int(v.version))

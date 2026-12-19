@@ -81,8 +81,13 @@ def run_drift_report(reference: pd.DataFrame, current: pd.DataFrame,
     out_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        from evidently.report import Report
-        from evidently.metric_preset import DataDriftPreset
+        # evidently >=0.7 a déplacé l'API classique sous evidently.legacy
+        try:
+            from evidently.legacy.report import Report
+            from evidently.legacy.metric_preset import DataDriftPreset
+        except ImportError:
+            from evidently.report import Report
+            from evidently.metric_preset import DataDriftPreset
     except ImportError:
         summary = _fallback_drift(ref_feat, cur_feat)
         summary.update({"n_reference": len(ref_feat), "n_current": len(cur_feat)})
@@ -97,15 +102,18 @@ def run_drift_report(reference: pd.DataFrame, current: pd.DataFrame,
     report.save_html(str(html_path))
 
     # Résumé des colonnes en dérive
-    result = report.as_dict()
+    report_dict = report.as_dict()
     drifted = []
-    for m in result.get("metrics", []):
-        if m.get("metric") == "data_drift":
-            for col, stats in (m.get("result", {}).get("drift_by_columns", {}) or {}).items():
-                if stats.get("drift_detected"):
-                    drifted.append({"column": col,
-                                    "statistic": stats.get("stattest"),
-                                    "p_value": stats.get("pvalue")})
+    for m in report_dict.get("metrics", []):
+        m_result = m.get("result", {}) or {}
+        # evidently >=0.7 : métrique "DataDriftTable" ; <=0.6 : "data_drift"
+        for col, stats in (m_result.get("drift_by_columns") or {}).items():
+            if stats.get("drift_detected"):
+                drifted.append({
+                    "column": col,
+                    "statistic": stats.get("stattest") or stats.get("drift_score"),
+                    "p_value": stats.get("pvalue") or stats.get("p_value"),
+                })
     summary = {"n_reference": len(ref_feat), "n_current": len(cur_feat),
                "drift_detected": len(drifted) > 0, "drifted_columns": drifted,
                "report_html": str(html_path)}

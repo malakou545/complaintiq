@@ -16,12 +16,13 @@ from pathlib import Path
 import pandas as pd
 from feast import Entity, FeatureView, Field, FileSource
 from feast.types import Float32, Int64
+from feast.value_type import ValueType
 
 DATA_DIR = Path(__file__).parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
 # ------------------------------------------------------------------ entités
-product = Entity(name="product", join_keys=["product"])
+product = Entity(name="product", join_keys=["product"], value_type=ValueType.STRING)
 
 # ------------------------------------------------------- source de features
 # Agrégat : stats par produit sur les dernières 30 jours glissantes.
@@ -62,7 +63,7 @@ product_features_source = FileSource(
 product_features = FeatureView(
     name="product_complaint_stats",
     entities=[product],
-    ttl=timedelta(days=30),
+    ttl=None,  # stats agrégées rafraîchies par job batch ; pas d'expiration online
     schema=[
         Field(name="complaint_count_30d", dtype=Int64),
         Field(name="urgency_mean_30d", dtype=Float32),
@@ -106,6 +107,6 @@ if __name__ == "__main__":
             "urgency": ["high", "medium", "low"] * 10,
             "date": pd.date_range("2025-11-01", periods=30, freq="D"),
         })
-        demo.to_parquet(FEATURES_PATH, index=False)
+        build_features(demo).to_parquet(FEATURES_PATH, index=False)
         print(f"Features démo écrites : {FEATURES_PATH}")
     print("Lancez : feast -c feast_repo apply && feast -c feast_repo materialize")

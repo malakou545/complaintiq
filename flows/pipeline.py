@@ -82,6 +82,11 @@ def cluster_topics(df: pd.DataFrame) -> pd.DataFrame:
 @task(name="compute-priorities")
 def compute_priorities(df: pd.DataFrame) -> pd.DataFrame:
     from src.priority import compute_theme_priorities
+    if "urgency" not in df.columns:
+        # Même repli que app.py : urgence par règles seules
+        from src.urgency import rule_based_score, score_to_level
+        scores = [rule_based_score(t) for t in df["clean_text"]]
+        df["urgency"] = [score_to_level(s) for s, _ in scores]
     return compute_theme_priorities(df)
 
 
