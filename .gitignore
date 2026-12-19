@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# ML artifacts
+models/
+mlruns/
+mlartifacts/
+*.pkl
+*.joblib
+
+# Data (géré par DVC)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/annotations/*
+!data/annotations/.gitkeep
+*.dvc
+!data/**/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Prefect / local state
+.prefect/
+
+# Feast registry
+feast_repo/data/
