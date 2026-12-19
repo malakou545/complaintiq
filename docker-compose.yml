@@ -28,7 +28,6 @@ services:
       - "5000:5000"
     volumes:
       - ./mlruns:/mlruns
-      - ./mlflow.db:/mlflow/mlflow.db
 
   prometheus:
     image: prom/prometheus:v2.53.0

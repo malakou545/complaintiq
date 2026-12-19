@@ -1,0 +1,11 @@
+# Dépendances minimales pour l'API de prédictions (pas de torch/transformers :
+# le modèle servi est le pipeline sklearn TF-IDF + régression logistique).
+pandas>=2.0
+numpy>=1.26
+scikit-learn>=1.4
+joblib>=1.3
+fastapi>=0.110
+uvicorn[standard]>=0.29
+prometheus-fastapi-instrumentator>=7.0
+pydantic>=2.6
+python-dotenv>=1.0
