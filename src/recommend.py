@@ -1,8 +1,13 @@
-"""Recommandations LLM (Claude) par thème prioritaire.
+"""Recommandations LLM par thème prioritaire.
 
 Un appel API par thème. Prompt strict : n'utiliser QUE les réclamations
 fournies, ne rien inventer. Sortie JSON validée par Pydantic ; les ids cités
 sont vérifiés contre les réclamations sources.
+
+Providers supportés (par ordre de priorité) :
+- Anthropic (Claude) via ``ANTHROPIC_API_KEY``
+- Groq (API compatible OpenAI) via ``GROQ_API_KEY`` — fallback sans dépendance
+  supplémentaire (appels HTTP via ``requests``).
 """
 
 from __future__ import annotations
@@ -20,7 +25,24 @@ load_dotenv()
 
 MAX_EXAMPLES_PER_CALL = 12
 MAX_CHARS_PER_COMPLAINT = 1200
-DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+
+def _provider() -> str:
+    """Retourne 'anthropic' ou 'groq' selon la clé configurée."""
+    for var, provider in (("ANTHROPIC_API_KEY", "anthropic"), ("GROQ_API_KEY", "groq")):
+        key = os.getenv(var, "").strip()
+        if key and "..." not in key and "xxx" not in key.lower():
+            return provider
+    raise RuntimeError(
+        "Aucune clé LLM configurée. Renseignez ANTHROPIC_API_KEY ou GROQ_API_KEY dans .env."
+    )
+
+
+def _default_model() -> str:
+    if _provider() == "groq":
+        return os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    return os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
 
 
 class Recommendation(BaseModel):
@@ -45,15 +67,46 @@ class ThemeReport:
     raw_response: str = ""
 
 
-def _client():
-    import anthropic
+class _GroqResponse:
+    """Réponse au format minimal attendu par recommend_for_theme."""
 
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "ANTHROPIC_API_KEY manquante. Copiez .env.example vers .env et renseignez la clé."
+    def __init__(self, text: str):
+        self.content = [type("Block", (), {"type": "text", "text": text})()]
+
+
+class _GroqMessages:
+    def __init__(self, api_key: str):
+        self._api_key = api_key
+
+    def create(self, model: str, max_tokens: int, messages: list[dict], **_):
+        import requests
+
+        resp = requests.post(
+            GROQ_API_URL,
+            headers={"Authorization": f"Bearer {self._api_key}"},
+            json={"model": model, "messages": messages, "max_tokens": max_tokens,
+                  "temperature": 0.2},
+            timeout=60,
         )
-    return anthropic.Anthropic(api_key=api_key)
+        resp.raise_for_status()
+        text = resp.json()["choices"][0]["message"]["content"]
+        return _GroqResponse(text)
+
+
+class _GroqClient:
+    """Shim compatible avec l'interface anthropic.Anthropic.messages.create."""
+
+    def __init__(self, api_key: str):
+        self.messages = _GroqMessages(api_key)
+
+
+def _client():
+    provider = _provider()
+    if provider == "anthropic":
+        import anthropic
+
+        return anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"].strip())
+    return _GroqClient(os.environ["GROQ_API_KEY"].strip())
 
 
 def build_prompt(theme_label: str, keywords: list[str], complaints: list[dict]) -> str:
@@ -101,12 +154,13 @@ def parse_response(raw: str, valid_ids: set[str]) -> Recommendation:
 
 
 def recommend_for_theme(client, theme_label: str, keywords: list[str],
-                        complaints: list[dict], model: str = DEFAULT_MODEL,
+                        complaints: list[dict], model: str | None = None,
                         max_retries: int = 2) -> tuple[Recommendation | None, str]:
-    """Appelle Claude pour un thème. Retourne (recommandation|None, réponse brute).
+    """Appelle le LLM pour un thème. Retourne (recommandation|None, réponse brute).
 
     Lève une exception claire si l'API est indisponible après les retries.
     """
+    model = model or _default_model()
     prompt = build_prompt(theme_label, keywords, complaints)
     last_err = None
     for attempt in range(max_retries + 1):
@@ -125,14 +179,14 @@ def recommend_for_theme(client, theme_label: str, keywords: list[str],
         except Exception as exc:  # erreur API anthropic
             last_err = exc
             if attempt >= max_retries:
-                raise RuntimeError(f"API Anthropic indisponible : {exc}") from exc
+                raise RuntimeError(f"API LLM ({_provider()}) indisponible : {exc}") from exc
     raise RuntimeError(f"Réponse LLM invalide après retries : {last_err}")
 
 
 def generate_recommendations(themes: list, df: pd.DataFrame | None = None,
                               topic_col: str = "topic_id",
                               top_n: int = 5,
-                              model: str = DEFAULT_MODEL) -> list[ThemeReport]:
+                              model: str | None = None) -> list[ThemeReport]:
     """Génère une recommandation pour les ``top_n`` thèmes prioritaires.
 
     Args:

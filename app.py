@@ -287,7 +287,7 @@ with tab_recs:
         st.info("Calculez d'abord les priorités dans l'onglet Thèmes.")
     else:
         st.caption("Un appel Claude par thème prioritaire. La clé API doit être "
-                   "dans `.env` (ANTHROPIC_API_KEY). Les ids sources sont vérifiés.")
+                   "dans `.env` (ANTHROPIC_API_KEY ou GROQ_API_KEY). Les ids sources sont vérifiés.")
         top_n = st.slider("Nombre de thèmes recommandés", 1, 5, 3)
         if st.button("Générer les recommandations"):
             themes = to_theme_priorities(S["priority_df"])
