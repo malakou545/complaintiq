@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 import joblib
 import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -231,6 +232,138 @@ def predict(req: PredictRequest) -> list[PredictionOut]:
             "urgency": urgency, "model_version": holder.version,
             "prediction_ts": now})
     return out
+
+
+# ------------------------------------------------------------- analyse batch
+
+MAX_ANALYZE_ROWS = 2000
+CONFIDENCE_THRESHOLD = 0.6
+
+
+@app.post("/analyze", dependencies=[Depends(require_api_key)])
+def analyze(file: UploadFile = File(...)) -> dict:
+    """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
+
+    Étapes : chargement (alias colonnes) → anonymisation PII → catégorisation
+    (TF-IDF + logreg si labels présents) → urgence (règles) → clustering
+    thèmes (KMeans+TF-IDF, BERTopic si dispo) → scores de priorité.
+    """
+    suffix = Path(file.filename or "data.csv").suffix.lower()
+    if suffix not in {".csv", ".xlsx", ".xls", ".json"}:
+        raise HTTPException(400, f"Format non supporté : {suffix}")
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(file.file.read())
+        tmp_path = tmp.name
+    try:
+        from src.loader import load_complaints
+        from src.preprocess import preprocess
+        from src.urgency import rule_based_score, score_to_level
+
+        df = load_complaints(tmp_path)
+        if len(df) > MAX_ANALYZE_ROWS:
+            df = df.head(MAX_ANALYZE_ROWS)
+
+        df = preprocess(df, anonymize=True)
+
+        # --- catégorisation (si labels 'issue' présents) ---
+        has_labels = "issue" in df.columns
+        clf = None
+        if has_labels:
+            from src.classify import BaselineClassifier, prepare_labels
+            labeled = prepare_labels(df, label_col="issue")
+            labeled = labeled[labeled["label"] != "Other"]
+            clf = BaselineClassifier().fit(
+                labeled["clean_text"], labeled["label"])
+            preds = clf.predict(df["clean_text"], threshold=CONFIDENCE_THRESHOLD)
+            df["pred_category"] = [p.label for p in preds]
+            df["category_confidence"] = [round(p.confidence, 4) for p in preds]
+            df["needs_review"] = [p.review for p in preds]
+        else:
+            df["pred_category"] = None
+            df["category_confidence"] = None
+            df["needs_review"] = False
+
+        # --- urgence (moteur de règles, explicable) ---
+        urg = df["clean_text"].map(rule_based_score)
+        df["urgency"] = [score_to_level(s) for s, _ in urg]
+        df["urgency_score"] = [round(s, 2) for s, _ in urg]
+        df["urgency_reasons"] = ["; ".join(r) for _, r in urg]
+
+        # --- clustering thématique ---
+        topics = []
+        prio_rows = []
+        try:
+            from src.cluster import TopicClusterer
+            from src.priority import compute_theme_priorities
+
+            clusterer = TopicClusterer(min_topic_size=10)
+            topics = clusterer.fit_transform(
+                df["clean_text"].tolist(), df=df, n_examples=3)
+            df["topic_id"] = clusterer.topic_assignments
+            label_map = {t.topic_id: t.label for t in topics}
+            kw_map = {t.topic_id: t.keywords for t in topics}
+            df["topic_label"] = df["topic_id"].map(label_map)
+            df["topic_keywords"] = df["topic_id"].map(
+                lambda t: ", ".join(kw_map.get(t, [])))
+
+            prio = compute_theme_priorities(
+                df, topic_col="topic_id", urgency_col="urgency", date_col="date")
+            prio_rows = prio.to_dict(orient="records")
+        except Exception as exc:
+            df["topic_id"] = -1
+            df["topic_label"] = "Non classé"
+            df["topic_keywords"] = ""
+
+        # --- réponse ---
+        rows = []
+        for _, r in df.iterrows():
+            rows.append({
+                "id": r["id"],
+                "text": str(r["text"])[:500],
+                "clean_text": str(r["clean_text"])[:500],
+                "product": r.get("product"),
+                "pred_category": r["pred_category"],
+                "category_confidence": r["category_confidence"],
+                "needs_review": bool(r["needs_review"]),
+                "urgency": r["urgency"],
+                "urgency_score": r["urgency_score"],
+                "urgency_reasons": r["urgency_reasons"],
+                "topic_id": int(r["topic_id"]),
+                "topic_label": r["topic_label"],
+                "topic_keywords": r["topic_keywords"],
+                "pii_types": list(r.get("pii_types", [])),
+            })
+
+        theme_objs = []
+        for t in topics:
+            pr = next((p for p in prio_rows if int(p["topic_id"]) == t.topic_id), {})
+            theme_objs.append({
+                "topic_id": t.topic_id,
+                "label": t.label,
+                "keywords": t.keywords,
+                "size": t.size,
+                "examples": t.examples,
+                "priority_score": pr.get("priority_score"),
+                "frequency": pr.get("frequency"),
+                "mean_urgency_w": pr.get("mean_urgency_w"),
+                "trend_ratio": pr.get("trend_ratio"),
+            })
+        theme_objs.sort(key=lambda t: (t["priority_score"] or 0), reverse=True)
+
+        return {
+            "n_rows": len(df),
+            "file": file.filename,
+            "has_labels": has_labels,
+            "pipeline": "kmeans-tfidf" if topics else "none",
+            "rows": rows,
+            "themes": theme_objs,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }
+    except Exception as exc:
+        raise HTTPException(422, f"Analyse impossible : {exc}") from exc
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
 
 
 @app.exception_handler(Exception)

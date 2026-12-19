@@ -12,25 +12,31 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
-  .wrap{max-width:1100px;margin:0 auto;padding:24px}
-  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px}
+  .wrap{max-width:1200px;margin:0 auto;padding:24px}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:20px}
   .brand{display:flex;align-items:center;gap:12px}
   .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
   h1{font-size:22px;font-weight:700}
   .sub{color:var(--muted);font-size:13px}
-  .badges{display:flex;gap:8px;flex-wrap:wrap}
+  .badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .badge{font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--muted);display:flex;align-items:center;gap:6px}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--low)}
   .dot.off{background:var(--high)}
+  .keybox{display:flex;gap:8px;align-items:center}
+  .keybox input{width:170px}
+  nav{display:flex;gap:6px;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:0}
+  nav button{background:transparent;border:none;color:var(--muted);padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;border-radius:0}
+  nav button.active{color:var(--text);border-bottom-color:var(--accent)}
+  nav button:hover{color:var(--text)}
   .grid{display:grid;grid-template-columns:1fr;gap:20px}
   @media(min-width:960px){.grid{grid-template-columns:5fr 7fr}}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px}
   .card h2{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-  textarea{width:100%;min-height:180px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:12px;font-family:inherit;font-size:14px;line-height:1.6;resize:vertical}
-  textarea:focus{outline:none;border-color:var(--accent)}
+  textarea{width:100%;min-height:160px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:12px;font-family:inherit;font-size:14px;line-height:1.6;resize:vertical}
+  textarea:focus,input:focus{outline:none;border-color:var(--accent)}
   .row{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
-  input[type=password],input[type=text]{background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:9px 12px;font-size:13px}
-  input:focus{outline:none;border-color:var(--accent)}
+  input[type=password],input[type=text],input[type=file]{background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:9px 12px;font-size:13px}
+  input[type=file]{padding:8px;cursor:pointer}
   button{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;border:none;border-radius:10px;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s}
   button:hover{filter:brightness(1.15);transform:translateY(-1px)}
   button.ghost{background:transparent;border:1px solid var(--border);color:var(--muted);font-weight:500}
@@ -38,25 +44,39 @@
   button:disabled{opacity:.5;cursor:not-allowed;transform:none}
   .hint{font-size:12px;color:var(--muted)}
   table{width:100%;border-collapse:collapse;font-size:13px}
-  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--border)}
-  td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
   tr:last-child td{border-bottom:none}
-  .txt{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1e293b;color:#cbd5e1}
-  .urg{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .txt{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1e293b;color:#cbd5e1;white-space:nowrap}
+  .urg{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
   .urg.high{background:rgba(239,68,68,.15);color:var(--high)}
   .urg.medium{background:rgba(245,158,11,.15);color:var(--medium)}
   .urg.low{background:rgba(34,197,94,.15);color:var(--low)}
-  .bar{width:90px;height:6px;background:#1e293b;border-radius:99px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}
+  .bar{width:80px;height:6px;background:#1e293b;border-radius:99px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}
   .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:99px}
+  .bar.prio>i{background:linear-gradient(90deg,#f59e0b,var(--high))}
   .empty{color:var(--muted);text-align:center;padding:30px;font-size:14px}
-  .err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;border-radius:10px;padding:12px 14px;font-size:13px;margin-top:14px;display:none}
-  .ok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);color:#86efac;border-radius:10px;padding:12px 14px;font-size:13px;margin-top:14px;display:none}
+  .err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px;display:none}
+  .ok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);color:#86efac;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px;display:none}
   .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:r .7s linear infinite;vertical-align:-2px;margin-right:8px}
   @keyframes r{to{transform:rotate(360deg)}}
   .conf{font-size:12px;color:var(--muted)}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+  .stat{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:13px}
+  .stat b{display:block;font-size:20px;color:var(--accent2)}
+  .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+  .theme{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .theme h3{font-size:14px;margin-bottom:6px}
+  .theme .kw{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .theme .kw span{font-size:11px;background:#1e293b;color:#94a3b8;padding:2px 8px;border-radius:99px}
+  .theme .ex{font-size:12px;color:var(--muted);border-left:2px solid var(--border);padding-left:10px;margin:8px 0;line-height:1.5}
+  .prio-row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin-top:8px}
+  .review{color:var(--medium);font-size:11px;font-weight:700}
+  .filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .filters select,.filters input{background:var(--card2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:7px 10px;font-size:13px}
   footer{margin-top:28px;text-align:center;color:var(--muted);font-size:12px}
-  .section-title{margin:22px 0 12px;font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+  .hidden{display:none!important}
   ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
 </style>
 </head>
@@ -67,51 +87,92 @@
       <div class="logo">C</div>
       <div>
         <h1>ComplaintIQ</h1>
-        <div class="sub">Analyse intelligente de réclamations clients — API de prédictions</div>
+        <div class="sub">Analyse intelligente de réclamations clients</div>
       </div>
     </div>
-    <div class="badges" id="badges">
+    <div class="badges">
       <span class="badge"><span class="dot off" id="apiDot"></span><span id="apiState">connexion…</span></span>
       <span class="badge" id="modelBadge">modèle : …</span>
+      <span class="keybox"><input type="password" id="apiKey" placeholder="Clé API"></span>
     </div>
   </header>
 
   <div class="err" id="err"></div>
   <div class="ok" id="okMsg"></div>
 
-  <div class="grid">
-    <div class="card">
-      <h2>Nouvelle analyse</h2>
-      <textarea id="input" placeholder="Une réclamation par ligne…
+  <nav>
+    <button class="active" data-tab="analyze">Analyse fichier</button>
+    <button data-tab="quick">Prédictions rapides</button>
+    <button data-tab="history">Historique</button>
+  </nav>
 
-Ex : unauthorized charge on my credit card, I will hire a lawyer&#10;Ex : my mortgage payment was debited twice this month&#10;Ex : question about my account fees"></textarea>
+  <!-- ============ ONGLET : ANALYSE FICHIER ============ -->
+  <section id="tab-analyze">
+    <div class="card">
+      <h2>Importer des réclamations</h2>
+      <div class="hint">Formats acceptés : CSV, XLSX, JSON — colonnes attendues : texte (Consumer complaint narrative), produit, date ; optionnel : Issue, Company.</div>
       <div class="row">
-        <input type="password" id="apiKey" placeholder="Clé API (X-API-Key)" style="flex:1;min-width:200px">
-        <button class="ghost" id="btnSample">Exemple</button>
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json">
+        <button id="btnAnalyze">Lancer l'analyse complète</button>
+        <button class="ghost" id="btnSampleFile">Utiliser l'exemple CSV</button>
       </div>
-      <div class="row">
-        <button id="btnPredict">Analyser</button>
-        <span class="hint" id="lineCount">0 réclamation(s)</span>
-      </div>
+      <div class="hint" id="fileHint" style="margin-top:8px"></div>
     </div>
 
-    <div class="card">
-      <h2>Résultats</h2>
-      <div id="results"><div class="empty">Les prédictions apparaîtront ici.</div></div>
-    </div>
-  </div>
+    <div id="analysisOut" class="hidden">
+      <div class="stats" id="stats"></div>
 
-  <div class="section-title">Historique des prédictions <button class="ghost" id="btnRefresh" style="padding:6px 14px;font-size:12px">Actualiser</button></div>
-  <div class="card">
-    <div id="history"><div class="empty">Chargement…</div></div>
-  </div>
+      <div class="section" style="margin-bottom:12px;font-size:16px;font-weight:700">Thèmes prioritaires</div>
+      <div class="themes" id="themes"></div>
+
+      <div class="section" style="margin:22px 0 12px;font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:center">
+        Toutes les réclamations
+        <button class="ghost" id="btnExportCsv" style="padding:6px 14px;font-size:12px">Exporter CSV</button>
+      </div>
+      <div class="filters">
+        <input type="text" id="fltText" placeholder="Filtrer par texte…" style="flex:1;min-width:180px">
+        <select id="fltCat"><option value="">Toutes catégories</option></select>
+        <select id="fltUrg"><option value="">Toutes urgences</option><option value="high">Haute</option><option value="medium">Moyenne</option><option value="low">Basse</option></select>
+        <label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="fltReview"> À relire</label>
+      </div>
+      <div class="card" style="padding:8px;overflow-x:auto"><div id="rowsTable"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ ONGLET : PRÉDICTIONS RAPIDES ============ -->
+  <section id="tab-quick" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Prédiction unitaire / batch</h2>
+        <textarea id="input" placeholder="Une réclamation par ligne…"></textarea>
+        <div class="row">
+          <button class="ghost" id="btnSample">Exemple</button>
+          <button id="btnPredict">Analyser</button>
+          <span class="hint" id="lineCount">0 réclamation(s)</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Résultats</h2>
+        <div id="results"><div class="empty">Les prédictions apparaîtront ici.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ONGLET : HISTORIQUE ============ -->
+  <section id="tab-history" class="hidden">
+    <div class="card">
+      <h2>Historique des prédictions</h2>
+      <div class="row" style="margin-top:0;margin-bottom:14px"><button class="ghost" id="btnRefresh" style="padding:6px 14px;font-size:12px">Actualiser</button></div>
+      <div id="history"><div class="empty">Chargement…</div></div>
+    </div>
+  </section>
 
   <footer>ComplaintIQ · FastAPI · Prédictions persistées en SQLite avec version du modèle</footer>
 </div>
 
 <script>
 const $ = s => document.querySelector(s);
-const state = { apiKey: localStorage.getItem('ciq_api_key') || 'changeme' };
+const state = { apiKey: localStorage.getItem('ciq_api_key') || 'changeme', lastAnalysis: null };
 $('#apiKey').value = state.apiKey;
 $('#apiKey').addEventListener('input', e => { state.apiKey = e.target.value; localStorage.setItem('ciq_api_key', state.apiKey); });
 
@@ -120,13 +181,25 @@ function showOk(m){ const e=$('#okMsg'); e.textContent=m; e.style.display='block
 function hideMsgs(){ $('#err').style.display='none'; $('#okMsg').style.display='none'; }
 
 async function api(path, opts={}){
-  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-API-Key':state.apiKey,...(opts.headers||{})}});
-  if(!r.ok){ const t = await r.text(); throw new Error(r.status===401?'Clé API invalide (401)':`Erreur ${r.status}: ${t.slice(0,150)}`); }
+  const headers = {'X-API-Key': state.apiKey, ...(opts.headers||{})};
+  if(!(opts.body instanceof FormData)) headers['Content-Type']='application/json';
+  const r = await fetch(path, {...opts, headers});
+  if(!r.ok){ const t = await r.text(); let msg=`Erreur ${r.status}`; try{msg=JSON.parse(t).detail||msg}catch{} throw new Error(r.status===401?'Clé API invalide (401)':msg); }
   return r.json();
 }
 
 const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const urgBadge = u => { const c=(u||'').toLowerCase(); return `<span class="urg ${c}">${esc(u||'—')}</span>`; };
+const confBar = (c,cls='') => { const p=Math.round((c||0)*100); return `<span class="bar ${cls}"><i style="width:${p}%"></i></span><span class="conf">${p}%</span>`; };
 
+/* ---------- onglets ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  ['analyze','quick','history'].forEach(t=>$('#tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));
+  if(b.dataset.tab==='history') loadHistory();
+});
+
+/* ---------- statut ---------- */
 async function refreshStatus(){
   try{
     const h = await fetch('/health').then(r=>r.json());
@@ -135,9 +208,114 @@ async function refreshStatus(){
   }catch{ $('#apiDot').classList.add('off'); $('#apiState').textContent='API hors ligne'; }
 }
 
+/* ---------- analyse fichier ---------- */
+$('#fileInput').addEventListener('change', e=>{
+  const f=e.target.files[0];
+  $('#fileHint').textContent = f ? `${f.name} — ${(f.size/1024).toFixed(1)} Ko` : '';
+});
+$('#btnSampleFile').onclick = ()=>{ $('#fileHint').textContent="(exemple intégré côté client)"; runSampleAnalysis(); };
+
+$('#btnAnalyze').onclick = async ()=>{
+  hideMsgs();
+  const f = $('#fileInput').files[0];
+  if(!f){ showErr("Choisis un fichier CSV, XLSX ou JSON d'abord (ou « Utiliser l'exemple CSV »)."); return; }
+  const fd = new FormData(); fd.append('file', f);
+  const btn=$('#btnAnalyze'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Pipeline en cours…';
+  try{
+    const d = await api('/analyze',{method:'POST',body:fd});
+    state.lastAnalysis = d;
+    renderAnalysis(d);
+    showOk(`Analyse terminée : ${d.n_rows} réclamations, ${d.themes.length} thèmes.`);
+  }catch(e){ showErr(e.message); }
+  btn.disabled=false; btn.textContent='Lancer l\'analyse complète';
+};
+
+// Exemple CSV généré côté client (aucun fichier nécessaire)
+async function runSampleAnalysis(){
+  hideMsgs();
+  const btn=$('#btnAnalyze'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Pipeline en cours…';
+  const csv = ["Date received,Product,Issue,Company,Consumer complaint narrative,State",
+    ...Array.from({length:60},(_,i)=>{
+      const t=["fraudulent charge on my card, hiring a lawyer","duplicate charge of $89 on my statement","escrow account not funded for 8 months, $12000 missing","collection agency calls 8 times a day, harassment","question about my monthly account fees","mortgage payment debited twice, bank refuses refund","identity theft: loans taken in my name","wire transfer of $8000 never arrived after 15 days","overdraft fees $45/day for 3 weeks","ATM debited my account without dispensing cash"][i%10];
+      const p=["Credit card","Mortgage","Checking or savings account","Debt collection","Banking services","Money transfer"][i%6];
+      return `2025-11-${String(1+i%28).padStart(2,'0')},${p},General,Banque X,"${t}",IDF`;
+    })].join('\n');
+  const fd = new FormData();
+  fd.append('file', new Blob([csv],{type:'text/csv'}), 'exemple.csv');
+  try{
+    const d = await api('/analyze',{method:'POST',body:fd});
+    state.lastAnalysis=d; renderAnalysis(d);
+    showOk(`Exemple analysé : ${d.n_rows} réclamations, ${d.themes.length} thèmes.`);
+  }catch(e){ showErr(e.message); }
+  btn.disabled=false; btn.textContent='Lancer l\'analyse complète';
+}
+
+function renderAnalysis(d){
+  $('#analysisOut').classList.remove('hidden');
+  const high = d.rows.filter(r=>r.urgency==='high').length;
+  const review = d.rows.filter(r=>r.needs_review).length;
+  $('#stats').innerHTML = `
+    <div class="stat"><b>${d.n_rows}</b>réclamations</div>
+    <div class="stat"><b>${d.themes.length}</b>thèmes</div>
+    <div class="stat"><b>${high}</b>urgence haute</div>
+    <div class="stat"><b>${review}</b>à relire</div>
+    <div class="stat"><b>${esc(d.pipeline)}</b>clustering</div>`;
+
+  // Thèmes
+  $('#themes').innerHTML = d.themes.map(t=>`
+    <div class="theme">
+      <h3>${t.topic_id===-1?'Non classé':esc(t.label||('Thème '+t.topic_id))}</h3>
+      <div class="kw">${(t.keywords||[]).slice(0,8).map(k=>`<span>${esc(k)}</span>`).join('')}</div>
+      <div class="conf">${t.size||0} réclamations · urgence moy. ${(t.mean_urgency_w||0).toFixed(1)} · tendance ×${(t.trend_ratio||1).toFixed(2)}</div>
+      <div class="prio-row">Priorité <span class="bar prio" style="width:120px"><i style="width:${Math.round((t.priority_score||0)*100)}%"></i></span> ${(t.priority_score||0).toFixed(3)}</div>
+      ${(t.examples||[]).slice(0,2).map(e=>`<div class="ex">« ${esc((e.text||'').slice(0,140))} »</div>`).join('')}
+    </div>`).join('') || '<div class="empty">Aucun thème.</div>';
+
+  // Catégories pour le filtre
+  const cats = [...new Set(d.rows.map(r=>r.pred_category).filter(Boolean))].sort();
+  $('#fltCat').innerHTML = '<option value="">Toutes catégories</option>'+cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  state.rows = d.rows;
+  renderRows();
+}
+
+function renderRows(){
+  const d = state.lastAnalysis; if(!d) return;
+  const q = ($('#fltText').value||'').toLowerCase();
+  const cat = $('#fltCat').value, urg = $('#fltUrg').value, rev = $('#fltReview').checked;
+  const rows = d.rows.filter(r=>
+    (!q || (r.text||'').toLowerCase().includes(q) || (r.clean_text||'').toLowerCase().includes(q)) &&
+    (!cat || r.pred_category===cat) && (!urg || r.urgency===urg) &&
+    (!rev || r.needs_review));
+  $('#rowsTable').innerHTML = rows.length ? `<table><thead><tr>
+      <th>ID</th><th>Texte</th><th>Produit</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th><th>Thème</th><th>PII</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr>
+      <td class="conf">${esc(r.id)}</td>
+      <td class="txt" title="${esc(r.clean_text||r.text)}">${esc(r.text)}${r.needs_review?' <span class="review">À RELIRE</span>':''}</td>
+      <td class="conf">${esc(r.product||'')}</td>
+      <td><span class="chip">${esc(r.pred_category||'—')}</span></td>
+      <td>${r.category_confidence!=null?confBar(r.category_confidence):'—'}</td>
+      <td>${urgBadge(r.urgency)}${r.urgency_score?`<div class="conf">score ${r.urgency_score}</div>`:''}</td>
+      <td class="conf" title="${esc(r.topic_keywords)}">${r.topic_id===-1?'—':esc(r.topic_label||r.topic_id)}</td>
+      <td class="conf">${(r.pii_types||[]).length?esc([...new Set(r.pii_types)].join(', ')):'—'}</td>
+    </tr>`).join('')+'</tbody></table>'
+    : '<div class="empty">Aucune ligne ne correspond aux filtres.</div>';
+}
+['fltText','fltCat','fltUrg','fltReview'].forEach(id=>$('#'+id).addEventListener('input',renderRows));
+
+$('#btnExportCsv').onclick = ()=>{
+  const d = state.lastAnalysis; if(!d) return;
+  const head = ['id','text','clean_text','product','pred_category','category_confidence','needs_review','urgency','urgency_score','urgency_reasons','topic_id','topic_label','topic_keywords','pii_types'];
+  const escCsv = v => `"${String(v??'').replace(/"/g,'""')}"`;
+  const csv = [head.join(',')].concat(d.rows.map(r=>head.map(h=>escCsv(Array.isArray(r[h])?r[h].join('|'):r[h]))).join(','))).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
+  a.download = (d.file||'analyse').replace(/\.\w+$/,'')+'_resultats.csv';
+  a.click();
+};
+
+/* ---------- prédictions rapides ---------- */
 function lines(){ return $('#input').value.split('\n').map(s=>s.trim()).filter(Boolean); }
 $('#input').addEventListener('input', ()=>{ $('#lineCount').textContent = `${lines().length} réclamation(s)`; });
-
 const SAMPLE = `unauthorized charge on my credit card, I will hire a lawyer
 my mortgage payment was debited twice this month, bank refuses refund
 question about my monthly statement fee, no dispute
@@ -155,54 +333,31 @@ $('#btnPredict').onclick = async ()=>{
     const ts = Date.now();
     const complaints = ls.map((t,i)=>({id:`UI-${ts}-${i+1}`, text:t}));
     const preds = await api('/predict',{method:'POST',body:JSON.stringify({complaints})});
-    renderResults(preds);
-    showOk(`${preds.length} prédiction(s) générée(s) et enregistrée(s).`);
+    $('#results').innerHTML = `<table><thead><tr><th>ID</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th><th>Modèle</th></tr></thead><tbody>`+
+      preds.map(p=>`<tr><td class="conf">${esc(p.id)}</td><td><span class="chip">${esc(p.pred_category||'—')}</span></td><td>${confBar(p.category_confidence)}</td><td>${urgBadge(p.urgency)}</td><td class="conf">${esc(p.model_version)}</td></tr>`).join('')+'</tbody></table>';
+    showOk(`${preds.length} prédiction(s) enregistrée(s).`);
     loadHistory(); refreshStatus();
   }catch(e){ showErr(e.message); }
   btn.disabled=false; btn.textContent='Analyser';
 };
 
-function urgencyBadge(u){
-  const cls = (u||'').toLowerCase();
-  const map={high:'high',medium:'medium',low:'low'};
-  return `<span class="urg ${map[cls]||''}">${esc(u||'—')}</span>`;
-}
-function confBar(c){
-  const pct = Math.round((c||0)*100);
-  return `<span class="bar"><i style="width:${pct}%"></i></span><span class="conf">${pct}%</span>`;
-}
-
-function renderResults(preds){
-  const el = $('#results');
-  if(!preds.length){ el.innerHTML='<div class="empty">Aucun résultat.</div>'; return; }
-  el.innerHTML = `<table><thead><tr><th>Réclamation</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th></tr></thead><tbody>`+
-    preds.map(p=>`<tr>
-      <td class="txt" title="${esc(p.id)}">${esc(p.id)}</td>
-      <td><span class="chip">${esc(p.pred_category||'—')}</span></td>
-      <td>${confBar(p.category_confidence)}</td>
-      <td>${urgencyBadge(p.urgency)}</td>
-    </tr>`).join('')+'</tbody></table>';
-}
-
+/* ---------- historique ---------- */
 async function loadHistory(){
   const el = $('#history');
   try{
-    const d = await api('/predictions?limit=50');
+    const d = await api('/predictions?limit=100');
     if(!d.predictions?.length){ el.innerHTML='<div class="empty">Aucune prédiction enregistrée.</div>'; return; }
     el.innerHTML = `<table><thead><tr><th>Date</th><th>Texte</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th><th>Modèle</th></tr></thead><tbody>`+
-      d.predictions.map(p=>{
-        const dte = (p.prediction_ts||'').replace('T',' ').slice(0,19);
-        return `<tr>
-          <td class="conf">${esc(dte)}</td>
-          <td class="txt" title="${esc(p.text)}">${esc(p.text)}</td>
-          <td><span class="chip">${esc(p.pred_category||'—')}</span></td>
-          <td>${confBar(p.category_confidence)}</td>
-          <td>${urgencyBadge(p.urgency)}</td>
-          <td class="conf">${esc(p.model_version)}</td>
-        </tr>`;}).join('')+'</tbody></table>';
+      d.predictions.map(p=>`<tr>
+        <td class="conf">${esc((p.prediction_ts||'').replace('T',' ').slice(0,19))}</td>
+        <td class="txt" title="${esc(p.text)}">${esc(p.text)}</td>
+        <td><span class="chip">${esc(p.pred_category||'—')}</span></td>
+        <td>${confBar(p.category_confidence)}</td>
+        <td>${urgBadge(p.urgency)}</td>
+        <td class="conf">${esc(p.model_version)}</td>
+      </tr>`).join('')+'</tbody></table>';
   }catch(e){ el.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
 }
-
 $('#btnRefresh').onclick = loadHistory;
 refreshStatus(); loadHistory();
 setInterval(refreshStatus, 30000);
