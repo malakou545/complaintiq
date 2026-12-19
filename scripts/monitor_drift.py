@@ -36,22 +36,63 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
     })
 
 
+def _fallback_drift(ref_feat: pd.DataFrame, cur_feat: pd.DataFrame) -> dict:
+    """Détection de dérive sans Evidently : test de Kolmogorov-Smirnov
+    (colonnes numériques) + chi-deux (catégorielles) via scipy."""
+    from scipy import stats
+
+    drifted = []
+    alpha = 0.05
+    for col in ref_feat.columns:
+        r, c = ref_feat[col].dropna(), cur_feat[col].dropna()
+        if r.empty or c.empty:
+            continue
+        if pd.api.types.is_numeric_dtype(r) and pd.api.types.is_numeric_dtype(c):
+            stat, p = stats.ks_2samp(r, c)
+            test = "ks_2samp"
+        else:
+            # chi-deux sur les fréquences des modalités
+            cats = sorted(set(r.astype(str)) | set(c.astype(str)))
+            obs_r = r.astype(str).value_counts().reindex(cats, fill_value=0).values
+            obs_c = c.astype(str).value_counts().reindex(cats, fill_value=0).values
+            if obs_r.sum() == 0 or obs_c.sum() == 0:
+                continue
+            try:
+                stat, p, _, _ = stats.chi2_contingency([obs_r, obs_c])
+            except ValueError:
+                continue
+            test = "chi2"
+        if p < alpha:
+            drifted.append({"column": col, "test": test,
+                            "statistic": float(stat), "p_value": float(p)})
+    return {"drift_detected": len(drifted) > 0, "drifted_columns": drifted,
+            "method": "scipy-fallback (evidently absent)",
+            "report_html": None}
+
+
 def run_drift_report(reference: pd.DataFrame, current: pd.DataFrame,
                      out_dir: Path = OUT_DIR) -> dict:
-    """Rapport Evidently DataDrift + sauvegarde HTML + métriques JSON."""
+    """Rapport Evidently DataDrift + sauvegarde HTML + métriques JSON.
+
+    Si Evidently est indisponible, retombe sur un test KS/chi2 (scipy).
+    """
+    ref_feat = extract_features(reference)
+    cur_feat = extract_features(current)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     try:
         from evidently.report import Report
         from evidently.metric_preset import DataDriftPreset
     except ImportError:
-        sys.exit("evidently non installé : pip install evidently")
-
-    ref_feat = extract_features(reference)
-    cur_feat = extract_features(current)
+        summary = _fallback_drift(ref_feat, cur_feat)
+        summary.update({"n_reference": len(ref_feat), "n_current": len(cur_feat)})
+        with open(out_dir / "drift_metrics.json", "w", encoding="utf-8") as f:
+            json.dump(summary, f, indent=2, ensure_ascii=False)
+        return summary
 
     report = Report(metrics=[DataDriftPreset()])
     report.run(reference_data=ref_feat, current_data=cur_feat)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     html_path = out_dir / "drift_report.html"
     report.save_html(str(html_path))
 
