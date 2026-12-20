@@ -281,8 +281,11 @@ python -m pytest tests/ -q     # 20 tests : core, schemas, evaluate
 ### MLflow — Model Registry + promotion/rollback
 
 ```bash
-# Enregistrer une version (entraînement + tracking + registry)
-python scripts/register_model.py data/raw/demo_complaints.csv --label-col issue
+# Données réelles CFPB (dataset HuggingFace, narratives publiques)
+python scripts/fetch_cfpb.py --n 5000 --out data/raw/cfpb_complaints.csv
+
+# Enregistrer une version (entraînement + tracking + registry + baseline)
+python scripts/register_model.py data/raw/cfpb_complaints.csv --label-col issue
 
 # Lister les versions
 python scripts/promote_model.py --list
@@ -477,6 +480,7 @@ bash scripts/demo.sh            # ou : echo O | bash scripts/demo.sh
 |---|---|
 | `data/raw/sample.csv` | fixture de test (2 lignes) |
 | `data/raw/demo_complaints.csv` | 400 réclamations synthétiques FR/EN (généré par la démo, tracké par DVC) |
+| `data/raw/cfpb_complaints.csv` | **4100 plaintes CFPB réelles** (dataset HF `consumer-finance-complaints`, narratives publiques — non commité, régénérable via `scripts/fetch_cfpb.py`) |
 | `data/annotations/labeled.csv` | labels ground truth pour `eval_ground_truth.py` (à créer) |
 | `data/processed/predictions.db` | SQLite : historique des prédictions API |
 | `data/processed/evaluation/` | `drift_metrics.json`, `drift_report.html`, `ground_truth_metrics.json` |
@@ -491,10 +495,10 @@ requis, `issue`/`company` optionnels (alias FR/EN reconnus).
 
 ### Limites honnêtes (à assumer devant le jury)
 
-1. **API sert le modèle local** (`models/`), pas encore l'artefact du
-   registry MLflow — `_load_from_mlflow` existe mais mlflow est absent de
-   l'image API (allègement volontaire). Le serving registry est la couture
-   non bouclée.
+1. ~~API sert le modèle local~~ **Résolu** : l'API télécharge l'artefact du
+   registry MLflow Production (`mlflow.artifacts.download_artifacts` +
+   `joblib.load`, fallback `models/` local si indisponible). Vérifié :
+   `GET /model` → `{"version":"mlflow-v5","source":"mlflow-registry"}`.
 2. **Clustering API = KMeans+TF-IDF** (fallback) ; BERTopic complet nécessite
    sentence-transformers/torch — trop lourd pour l'image allégée. Streamlit
    utilise BERTopic quand les deps sont installées.

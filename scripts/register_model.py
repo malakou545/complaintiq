@@ -17,7 +17,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.classify import BaselineClassifier, evaluate_classifier, prepare_labels
-from src.evaluate import split_train_val_test, log_eval_to_mlflow
+from src.evaluate import split_train_val_test, log_eval_to_mlflow, evaluate_dummy_baseline
 from src.loader import load_complaints
 from src.preprocess import preprocess
 
@@ -49,6 +49,7 @@ def main() -> None:
     probs = clf.predict_proba(test["clean_text"])
     preds = [str(clf.classes_[i]) for i in probs.argmax(axis=1)]
     metrics = evaluate_classifier(test["label"].tolist(), preds, probs)
+    baseline = evaluate_dummy_baseline(train, test)
 
     mlflow.set_experiment("complaintiq-classification")
     with mlflow.start_run(run_name="register-baseline") as run:
@@ -59,6 +60,12 @@ def main() -> None:
         for k in ("f1_macro", "precision_macro", "recall_macro", "log_loss"):
             if k in metrics:
                 mlflow.log_metric(k, metrics[k])
+        # Baseline DummyClassifier (stratified) : comparaison obligatoire
+        for k in ("f1_macro", "precision_macro", "recall_macro", "log_loss"):
+            if k in baseline:
+                mlflow.log_metric(f"baseline_{k}", baseline[k])
+        print(f"Baseline F1 macro : {baseline.get('f1_macro', float('nan')):.3f} "
+              f"vs modèle : {metrics['f1_macro']:.3f}")
 
         # Sauvegarde locale puis log de l'artefact
         local = Path("models") / f"classifier_{run.info.run_id}"
