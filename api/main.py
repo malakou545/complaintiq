@@ -89,7 +89,13 @@ holder = _ModelHolder()
 
 
 def _load_from_mlflow() -> bool:
-    """Charge la version 'Production' du registry MLflow si dispo."""
+    """Charge la version 'Production' du registry MLflow si dispo.
+
+    Le serveur MLflow utilise un artifact store fichier (``/mlruns``,
+    volume partagé avec ce conteneur) : ``mv.source`` pointe donc vers un
+    chemin local directement lisible. Repli sur ``download_artifacts``
+    si le store est distant.
+    """
     try:
         import mlflow
         from mlflow.tracking import MlflowClient
@@ -97,21 +103,22 @@ def _load_from_mlflow() -> bool:
         return False
     try:
         client = MlflowClient()
-        mv = client.get_model_version_by_alias(MODEL_NAME, "production") \
-            if hasattr(client, "get_model_version_by_alias") else None
-        if mv is None:
-            versions = [v for v in client.search_model_versions(
-                f"name='{MODEL_NAME}'") if v.current_stage == "Production"]
-            if not versions:
-                return False
-            mv = max(versions, key=lambda v: int(v.version))
-        local = mlflow.artifacts.download_artifacts(
-            f"models:/{MODEL_NAME}/{mv.version}/model.joblib")
-        holder.pipeline = joblib.load(local)
+        versions = [v for v in client.search_model_versions(
+            f"name='{MODEL_NAME}'") if v.current_stage == "Production"]
+        if not versions:
+            return False
+        mv = max(versions, key=lambda v: int(v.version))
+        src = Path(mv.source)
+        if src.exists():
+            holder.pipeline = joblib.load(src)
+        else:
+            holder.pipeline = joblib.load(
+                mlflow.artifacts.download_artifacts(mv.source))
         holder.version = f"mlflow-v{mv.version}"
         holder.source = "mlflow-registry"
         return True
-    except Exception:
+    except Exception as exc:
+        print(f"[warn] chargement registry impossible : {exc}")
         return False
 
 

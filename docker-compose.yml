@@ -12,6 +12,7 @@ services:
     volumes:
       - ./models:/app/models
       - ./data/processed:/data
+      - ./mlruns:/mlruns   # artefacts MLflow (model registry)
     depends_on:
       - mlflow
     healthcheck:
