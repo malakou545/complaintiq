@@ -60,6 +60,9 @@ def _db() -> sqlite3.Connection:
             updated_at TEXT NOT NULL
         )"""
     )
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(complaints)")}
+    if "subject" not in cols:
+        conn.execute("ALTER TABLE complaints ADD COLUMN subject TEXT")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS complaint_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,7 +108,8 @@ def init_db() -> None:
 
 # ------------------------------------------------------------------ helpers
 
-def create_complaint(user_id: str, text: str, anonymized_text: str | None = None,
+def create_complaint(user_id: str, text: str, subject: str | None = None,
+                     anonymized_text: str | None = None,
                      attachment_path: str | None = None,
                      attachment_name: str | None = None,
                      category: str | None = None,
@@ -118,12 +122,12 @@ def create_complaint(user_id: str, text: str, anonymized_text: str | None = None
     with _db() as conn:
         conn.execute(
             """INSERT INTO complaints
-               (id, user_id, text, anonymized_text, attachment_path,
+               (id, user_id, subject, text, anonymized_text, attachment_path,
                 attachment_name, category, category_confidence, urgency,
                 urgency_score, urgency_reasons, status, created_at,
                 updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)""",
-            (cid, user_id, text, anonymized_text, attachment_path,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)""",
+            (cid, user_id, subject, text, anonymized_text, attachment_path,
              attachment_name, category, category_confidence, urgency,
              urgency_score, urgency_reasons, now, now))
         conn.execute(
@@ -143,7 +147,7 @@ def get_complaint(complaint_id: str) -> dict | None:
 
 
 def list_complaints(user_id: str | None = None, status: str | None = None,
-                    limit: int = 200) -> list[dict]:
+                    limit: int = 200, by_urgency: bool = False) -> list[dict]:
     """user_id=None → tous les tickets (staff) ; sinon uniquement les siens."""
     sql = "SELECT * FROM complaints"
     cond, params = [], []
@@ -155,11 +159,31 @@ def list_complaints(user_id: str | None = None, status: str | None = None,
         params.append(status)
     if cond:
         sql += " WHERE " + " AND ".join(cond)
-    sql += " ORDER BY created_at DESC LIMIT ?"
+    if by_urgency:
+        sql += " ORDER BY urgency_score IS NULL, urgency_score DESC, created_at DESC"
+    else:
+        sql += " ORDER BY created_at DESC"
+    sql += " LIMIT ?"
     params.append(limit)
     with _db() as conn:
         conn.row_factory = sqlite3.Row
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def list_events(complaint_id: str) -> list[dict]:
+    with _db() as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM complaint_events WHERE complaint_id=? ORDER BY id",
+            (complaint_id,)).fetchall()]
+
+
+def attach_file(complaint_id: str, path: str, name: str) -> None:
+    with _db() as conn:
+        conn.execute(
+            "UPDATE complaints SET attachment_path=?, attachment_name=?,"
+            " updated_at=? WHERE id=?",
+            (path, name, _now(), complaint_id))
 
 
 def set_status(complaint_id: str, actor_id: str, new_status: str,
@@ -238,7 +262,7 @@ def rate_message(message_id: str, rating: int, feedback: str | None) -> dict | N
         conn.row_factory = sqlite3.Row
         cur = conn.execute(
             "UPDATE complaint_messages SET client_rating=?, client_feedback=?,"
-            " rated_at=? WHERE id=? AND is_draft=0",
+            " rated_at=? WHERE id=? AND is_draft=0 AND client_rating IS NULL",
             (rating, feedback, now, message_id))
         if cur.rowcount == 0:
             return None
