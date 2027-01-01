@@ -287,6 +287,55 @@ def record_category_correction(complaint_id: str, old_category: str | None,
     return {"id": cid}
 
 
+def analytics_rows(since_iso: str | None = None) -> list[dict]:
+    """Réclamations pour les tableaux de bord (agrégats, pas de contenu)."""
+    sql = ("SELECT id, status, category, urgency, urgency_score, created_at,"
+           " escalated FROM complaints")
+    params: list = []
+    if since_iso:
+        sql += " WHERE created_at >= ?"
+        params.append(since_iso)
+    with _db() as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def resolution_events(since_iso: str | None = None) -> list[dict]:
+    """Événements de passage en resolved/closed (délais de résolution)."""
+    sql = ("SELECT complaint_id, to_status, created_at FROM complaint_events"
+           " WHERE to_status IN ('resolved','closed')")
+    params: list = []
+    if since_iso:
+        sql += " AND created_at >= ?"
+        params.append(since_iso)
+    with _db() as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def rating_stats(since_iso: str | None = None) -> dict:
+    """Note moyenne et volume de notes clients (période optionnelle)."""
+    sql = ("SELECT AVG(client_rating) AS avg_rating, COUNT(*) AS n"
+           " FROM complaint_messages WHERE client_rating IS NOT NULL")
+    params: list = []
+    if since_iso:
+        sql += (" AND created_at >= ?")
+        params.append(since_iso)
+    with _db() as conn:
+        row = conn.execute(sql, params).fetchone()
+    return {"avg_rating": row[0], "count": row[1] or 0}
+
+
+def anonymized_samples(limit: int = 200) -> list[dict]:
+    """Échantillon de textes ANONYMISÉS pour les recommandations LLM."""
+    with _db() as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(
+            "SELECT id, anonymized_text AS text, category, urgency"
+            " FROM complaints WHERE anonymized_text IS NOT NULL"
+            " ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()]
+
+
 def save_attachment(complaint_id: str, filename: str, content: bytes) -> str:
     """Stocke un fichier joint hors du dossier public. Retourne le chemin."""
     ext = Path(filename).suffix.lower()

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Annotated
 
 import joblib
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
@@ -642,6 +642,39 @@ def download_attachment(cid: str,
     if not path or not Path(path).exists():
         raise HTTPException(404, "Pièce jointe introuvable")
     return FileResponse(path, filename=c.get("attachment_name") or "piece_jointe")
+
+
+# ------------------------------------------------------------- pilotage (manager)
+
+@app.get("/analytics/dashboard")
+def analytics_dashboard(user: Annotated[dict, Depends(
+                            require_role("manager", "admin"))],
+                        days: int = 30) -> dict:
+    """Indicateurs agrégés — aucun contenu de réclamation exposé."""
+    from api import analytics
+    return analytics.dashboard(max(1, min(days, 365)))
+
+
+@app.get("/analytics/recommendations")
+def analytics_recommendations(user: Annotated[dict, Depends(
+                                  require_role("manager", "admin"))],
+                              days: int = 30) -> dict:
+    """Recommandations LLM sur textes anonymisés (cache 15 min)."""
+    from api import analytics
+    return analytics.theme_recommendations(max(1, min(days, 365)))
+
+
+@app.get("/analytics/report.pdf")
+def analytics_report_pdf(user: Annotated[dict, Depends(
+                             require_role("manager", "admin"))],
+                         days: int = 30):
+    """Export PDF du tableau de bord (agrégats uniquement)."""
+    from api import analytics
+    pdf = analytics.report_pdf(max(1, min(days, 365)))
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition":
+                 f'attachment; filename="pilotage_{days}j.pdf"'})
 
 
 @app.get("/predictions", dependencies=[Depends(require_auth)])
