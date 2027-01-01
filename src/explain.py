@@ -7,16 +7,17 @@ contribution de chaque terme au score de la classe prédite
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 TOP_WORDS_DEFAULT = 8
 
 
 def _steps(pipeline: Any) -> dict:
-    try:
-        return dict(pipeline.named_steps)
-    except Exception:
-        return {}
+    steps = getattr(pipeline, "named_steps", None)
+    return dict(steps) if steps is not None else {}
 
 
 def explain_text(pipeline: Any, text: str, top_n: int = TOP_WORDS_DEFAULT) -> dict:
@@ -64,5 +65,5 @@ def explain_text(pipeline: Any, text: str, top_n: int = TOP_WORDS_DEFAULT) -> di
             seen.add(word)
             out["top_words"].append({"word": word, "weight": round(w, 4)})
     except Exception:
-        pass
+        log.exception("explication impossible pour ce pipeline")
     return out

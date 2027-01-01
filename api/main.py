@@ -590,7 +590,8 @@ def complaint_detail(cid: str,
 
 @app.get("/complaints/{cid}/explanation")
 def complaint_explanation(cid: str,
-                          user: dict = Depends(require_role())) -> dict:
+                          user: Annotated[dict, Depends(require_role())]
+                          ) -> dict:
     """Explication : mots TF-IDF déterminants + règles d'urgence."""
     c = _get_complaint_for(user, cid)
     from src.explain import explain_text
@@ -609,7 +610,7 @@ def complaint_explanation(cid: str,
 
 @app.post("/complaints/{cid}/draft")
 def generate_draft(cid: str,
-                   user: dict = Depends(require_role(*TICKET_STAFF))
+                   user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
                    ) -> dict:
     """Brouillon de réponse LLM sur texte anonymisé (relu par l'agent)."""
     c = _get_complaint_for(user, cid)
