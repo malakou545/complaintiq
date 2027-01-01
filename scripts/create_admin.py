@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 """Créer ou promouvoir un compte admin (CLI).
 
 Usage :
