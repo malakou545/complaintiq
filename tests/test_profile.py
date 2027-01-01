@@ -168,12 +168,17 @@ def test_client_blocked_from_ml_and_staff_routes(client, actors):
                        ).status_code == 403
 
 
-def test_client_payload_hides_scoring_and_drafts(client, actors):
+def test_client_payload_hides_scoring_and_drafts(client, actors,
+                                                 monkeypatch):
     hc = _hdr(actors["client"]["access_token"])
     cid = actors["complaint_id"]
-    # brouillon staff sur la réclamation
+    # brouillon staff sur la réclamation (LLM mocké : pas de clé en CI)
+    from src import recommend
+    monkeypatch.setattr(recommend, "generate_draft_reply",
+                        lambda *a, **k: "Brouillon de réponse.")
     ha = _hdr(actors["agent"]["access_token"])
-    client.post(f"/complaints/{cid}/draft", headers=ha)
+    r = client.post(f"/complaints/{cid}/draft", headers=ha)
+    assert r.status_code == 200, r.text
     d = client.get(f"/complaints/{cid}", headers=hc).json()
     c = d["complaint"]
     assert c["urgency"] is None and c["urgency_score"] is None
