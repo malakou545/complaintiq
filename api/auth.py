@@ -174,6 +174,20 @@ def set_user_status(actor: dict, user_id: str, status: str) -> dict:
     return get_user_by_id(user_id)
 
 
+def change_password(username: str, old_password: str,
+                    new_password: str) -> None:
+    """Change le mot de passe après vérification de l'ancien."""
+    if len(new_password) < 8:
+        raise ValueError("Mot de passe trop court (min 8 caractères)")
+    user = get_user(username)
+    if not user or not verify_password(old_password, user["password_hash"]):
+        raise ValueError("Mot de passe actuel incorrect")
+    with _db() as conn:
+        conn.execute("UPDATE users SET password_hash=? WHERE id=?",
+                     (hash_password(new_password), user["id"]))
+    audit(user["id"], "user.password", username, "mot de passe modifié")
+
+
 def set_user_role(actor: dict, user_id: str, role: str) -> dict:
     if role not in ROLES:
         raise ValueError(f"Rôle invalide (choix : {', '.join(ROLES)})")

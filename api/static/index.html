@@ -479,14 +479,31 @@
     </div>
   </section>
 
-  <!-- ============ PAGE : PROFIL (client) ============ -->
+  <!-- ============ PAGE : PROFIL ============ -->
   <section class="page hidden" id="page-profil">
-    <div class="card">
-      <div class="placeholder">
-        <div class="ph-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></div>
-        <h3>Mon profil</h3>
-        <p>Informations du compte, changement de mot de passe et préférences — disponible dans une prochaine étape.</p>
-        <span class="badge-step">Bientôt</span>
+    <div class="grid" style="grid-template-columns:1fr">
+      <div class="card" style="max-width:560px">
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+          Mon compte</h2>
+        <div class="stats" style="grid-template-columns:1fr 1fr;margin-bottom:0">
+          <div class="stat"><b id="pfUser" style="font-size:20px">—</b><span>utilisateur</span></div>
+          <div class="stat"><b id="pfRole" style="font-size:20px">—</b><span>rôle</span></div>
+          <div class="stat"><b id="pfStatus" style="font-size:20px">—</b><span>statut</span></div>
+          <div class="stat"><b id="pfSince" style="font-size:20px">—</b><span>inscrit le</span></div>
+        </div>
+      </div>
+      <div class="card" style="max-width:560px">
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Changer le mot de passe</h2>
+        <div style="max-width:380px">
+          <input type="password" id="pwOld" placeholder="Mot de passe actuel" autocomplete="current-password" style="width:100%;margin-bottom:12px">
+          <input type="password" id="pwNew" placeholder="Nouveau mot de passe (≥ 8 caractères)" autocomplete="new-password" style="width:100%;margin-bottom:12px">
+          <input type="password" id="pwConfirm" placeholder="Confirmer le nouveau mot de passe" autocomplete="new-password" style="width:100%;margin-bottom:16px">
+          <button id="btnPw">Mettre à jour</button>
+          <div class="hint" style="margin-top:10px">Le changement est journalisé et prend effet immédiatement.</div>
+        </div>
       </div>
     </div>
   </section>
@@ -542,17 +559,21 @@ const ROLE_PAGES = {
   agent:   [['tickets','File de tickets','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h.01M12 14h4"/>'],
              ['analyze','Analyse fichier','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'],
              ['quick','Prédictions rapides','<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'],
-             ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>']],
+             ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
+             ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
   manager: [['pilotage','Pilotage','<path d="M3 3v18h18"/><path d="M7 15l4-6 4 3 5-8"/>'],
              ['analyze','Analyse fichier','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'],
              ['quick','Prédictions rapides','<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'],
-             ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>']],
+             ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
+             ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
   ds:      [['modeles','Modèles & dérive','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'],
              ['analyze','Analyse fichier','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'],
              ['quick','Prédictions rapides','<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'],
-             ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>']],
+             ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
+             ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
   admin:   [['users','Utilisateurs','<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
-             ['audit',"Journal d'audit",'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>']],
+             ['audit',"Journal d'audit",'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>'],
+             ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
 };
 const ROLE_LABELS = {client:'Client',agent:'Agent',manager:'Manager',ds:'Data scientist',admin:'Admin'};
 
@@ -908,8 +929,28 @@ async function loadAudit(){
   }catch(e){ el.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
 }
 
-/* ---------- profil (placeholder visuel) ---------- */
-function loadProfile(){ /* page réservée pour l'étape suivante */ }
+/* ---------- profil ---------- */
+async function loadProfile(){
+  try{
+    const me = await api('/auth/me');
+    $('#pfUser').textContent = me.username || '—';
+    $('#pfRole').textContent = ROLE_LABELS[me.role] || me.role || '—';
+    $('#pfStatus').textContent = (me.status||'—').replace('_',' ');
+    $('#pfSince').textContent = fmtDate(me.created_at).slice(0,10) || '—';
+  }catch(e){ /* silencieux : la page reste vide */ }
+}
+$('#btnPw').onclick = async ()=>{
+  hideMsgs();
+  const old_p = $('#pwOld').value, n1 = $('#pwNew').value, n2 = $('#pwConfirm').value;
+  if(!old_p || !n1){ showErr('Remplis les deux mots de passe.'); return; }
+  if(n1 !== n2){ showErr('Les nouveaux mots de passe ne correspondent pas.'); return; }
+  try{
+    await api('/auth/password',{method:'POST',
+      body:JSON.stringify({old_password:old_p,new_password:n1})});
+    $('#pwOld').value=''; $('#pwNew').value=''; $('#pwConfirm').value='';
+    showOk('Mot de passe mis à jour.');
+  }catch(e){ showErr(e.message); }
+};
 
 /* ---------- boot ---------- */
 if(state.token){

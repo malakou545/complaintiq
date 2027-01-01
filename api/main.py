@@ -298,6 +298,22 @@ def me(user: dict = Depends(current_user)) -> dict:
     return _public_user(user)
 
 
+class PasswordIn(BaseModel):
+    old_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
+
+
+@app.post("/auth/password")
+def change_password(body: PasswordIn,
+                    user: dict = Depends(current_user)) -> dict:
+    try:
+        auth.change_password(user["username"], body.old_password,
+                             body.new_password)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"message": "Mot de passe modifié"}
+
+
 # ------------------------------------------------------------- admin routes
 
 @app.get("/admin/users", dependencies=[Depends(require_role("admin"))])

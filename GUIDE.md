@@ -247,6 +247,12 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
 - **Admin** : `GET /admin/users`, `POST /admin/users/{id}/status`,
   `POST /admin/users/{id}/role`, `GET /admin/audit` — actions journalisées
   dans `audit_log`.
+- **Premier admin** : uniquement via `AUTH_BOOTSTRAP_USER` /
+  `AUTH_BOOTSTRAP_PASSWORD` (compose/k8s) ou la CLI
+  `python scripts/create_admin.py --username admin` (mot de passe via
+  `--password` ou `ADMIN_PASSWORD`). Jamais de mot de passe par défaut.
+- **Mot de passe** : chaque utilisateur le change via `POST /auth/password`
+  (ancien + nouveau, ≥ 8 caractères) ou la page « Mon profil » du dashboard.
 - **Domaine réclamations** (`api/db.py`, base `COMPLAINTS_DB`) :
   `complaints` (statuts new/in_progress/resolved/closed, escalade,
   `text` original + `anonymized_text` — seul l'anonymisé part au LLM et au

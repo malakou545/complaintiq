@@ -193,6 +193,31 @@ def test_audit_log_records_admin_actions(client, admin_token):
     assert "user.status" in actions and "user.role" in actions
 
 
+def test_change_password(client, users):
+    token = users["client"]["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
+    # mauvais ancien mot de passe → 400
+    r = client.post("/auth/password", headers=h, json={
+        "old_password": "mauvais", "new_password": "nouveaumdp123"})
+    assert r.status_code == 400
+    # bon → 200 puis login avec le nouveau
+    r = client.post("/auth/password", headers=h, json={
+        "old_password": "motdepasse123", "new_password": "nouveaumdp123"})
+    assert r.status_code == 200
+    d = _login(client, "u_client", "nouveaumdp123")
+    assert d["username"] == "u_client"
+    # remise à l'état initial pour les autres tests
+    h2 = {"Authorization": f"Bearer {d['access_token']}"}
+    client.post("/auth/password", headers=h2, json={
+        "old_password": "nouveaumdp123", "new_password": "motdepasse123"})
+
+
+def test_change_password_requires_auth(client):
+    r = client.post("/auth/password", json={
+        "old_password": "x" * 8, "new_password": "y" * 10})
+    assert r.status_code == 401
+
+
 def test_admin_audit_forbidden_for_client(client, users):
     token = users["client"]["access_token"]
     assert client.get("/admin/audit",
