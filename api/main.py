@@ -588,6 +588,52 @@ def complaint_detail(cid: str,
     }
 
 
+@app.get("/complaints/{cid}/explanation")
+def complaint_explanation(cid: str,
+                          user: Annotated[dict, Depends(require_role())]
+                          ) -> dict:
+    """Explication : mots TF-IDF déterminants + règles d'urgence."""
+    c = _get_complaint_for(user, cid)
+    from src.explain import explain_text
+    text = c.get("anonymized_text") or c.get("text") or ""
+    reasons = [r.strip() for r in (c.get("urgency_reasons") or "")
+               .split(";") if r.strip()]
+    return {
+        "category": c.get("category"),
+        "category_confidence": c.get("category_confidence"),
+        "urgency": c.get("urgency"),
+        "urgency_score": c.get("urgency_score"),
+        "urgency_reasons": reasons,
+        **explain_text(holder.pipeline, text),
+    }
+
+
+@app.post("/complaints/{cid}/draft")
+def generate_draft(cid: str,
+                   user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
+                   ) -> dict:
+    """Brouillon de réponse LLM sur texte anonymisé (relu par l'agent)."""
+    c = _get_complaint_for(user, cid)
+    if c["status"] == "closed":
+        raise HTTPException(400, "Réclamation close")
+    text = (c.get("anonymized_text") or c.get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "Aucun texte à traiter")
+    reasons = [r.strip() for r in (c.get("urgency_reasons") or "")
+               .split(";") if r.strip()]
+    try:
+        from src import recommend
+        body = recommend.generate_draft_reply(
+            text, c.get("category"), c.get("urgency"), reasons)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    if not body:
+        raise HTTPException(502, "Réponse LLM vide")
+    msg = store.add_message(cid, user["id"], user["role"], body, is_draft=True)
+    auth.audit(user["id"], "complaint.draft", cid, "brouillon LLM")
+    return {"message": msg}
+
+
 @app.get("/complaints/{cid}/attachment")
 def download_attachment(cid: str,
                         user: Annotated[dict, Depends(require_role())]):
