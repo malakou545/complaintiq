@@ -180,6 +180,7 @@ class CredentialsIn(BaseModel):
 def _public_user(user: dict) -> dict:
     return {"id": user["id"], "username": user["username"],
             "role": user["role"], "status": user["status"],
+            "profile_complete": auth.profile_complete(user),
             "created_at": user["created_at"]}
 
 
@@ -302,6 +303,44 @@ def me(user: Annotated[dict, Depends(current_user)]) -> dict:
     return _public_user(user)
 
 
+class ProfileIn(BaseModel):
+    first_name: str | None = Field(default=None, max_length=80)
+    last_name: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=30)
+    city: str | None = Field(default=None, max_length=100)
+    client_ref: str | None = Field(default=None, max_length=60)
+
+
+PROFILE_WHY = (
+    "Ces informations servent uniquement à vous recontacter au sujet de "
+    "vos réclamations (accusé de réception, suivi, réponse). Elles ne "
+    "sont jamais envoyées à l'IA, aux journaux, aux tableaux de bord ni "
+    "utilisées pour le réentraînement des modèles.")
+
+
+@app.get("/profile")
+def get_profile(user: Annotated[dict, Depends(current_user)]) -> dict:
+    """Profil de l'utilisateur connecté (visible par lui seul ici)."""
+    return {"profile": auth.public_profile(user),
+            "complete": auth.profile_complete(user),
+            "why": PROFILE_WHY}
+
+
+@app.put("/profile")
+def put_profile(body: ProfileIn,
+                user: Annotated[dict, Depends(current_user)]) -> dict:
+    """Met à jour son propre profil — valeurs jamais journalisées."""
+    data = {k: v for k, v in body.model_dump().items() if v is not None}
+    try:
+        updated = auth.set_profile(user, data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"profile": auth.public_profile(updated),
+            "complete": auth.profile_complete(updated),
+            "why": PROFILE_WHY}
+
+
 class PasswordIn(BaseModel):
     old_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=8, max_length=256)
@@ -391,6 +430,14 @@ def _anonymize(text: str) -> str:
 
 def _complaint_payload(c: dict, viewer: dict) -> dict:
     staff = viewer["role"] in TICKET_STAFF
+    # Le client ne voit ni urgence, ni score, ni raisons — décision
+    # produit : ces scores internes restent côté équipe.
+    show_scoring = staff
+    owner_profile = None
+    if viewer["role"] in ("agent", "admin") and c.get("user_id"):
+        owner = auth.get_user_by_id(c["user_id"])
+        if owner:
+            owner_profile = auth.public_profile(owner)
     return {
         "id": c["id"], "tracking": _tracking(c["id"]),
         "subject": c.get("subject"), "text": c["text"],
@@ -398,13 +445,16 @@ def _complaint_payload(c: dict, viewer: dict) -> dict:
         "attachment_name": c.get("attachment_name"),
         "has_attachment": bool(c.get("attachment_path")),
         "category": c.get("category"),
-        "category_confidence": c.get("category_confidence"),
-        "urgency": c.get("urgency"), "urgency_score": c.get("urgency_score"),
-        "urgency_reasons": c.get("urgency_reasons"),
+        "category_confidence": c.get("category_confidence")
+        if show_scoring else None,
+        "urgency": c.get("urgency") if show_scoring else None,
+        "urgency_score": c.get("urgency_score") if show_scoring else None,
+        "urgency_reasons": c.get("urgency_reasons") if show_scoring else None,
         "status": c["status"], "escalated": bool(c.get("escalated")),
         "escalation_reason": c.get("escalation_reason") if staff else None,
         "owner": (auth.get_user_by_id(c["user_id"]) or {}).get("username")
                  if staff else None,
+        "client_profile": owner_profile,
         "created_at": c["created_at"], "updated_at": c["updated_at"],
     }
 
@@ -579,10 +629,13 @@ def rate_reply(cid: str, body: RatingIn,
 def complaint_detail(cid: str,
                      user: Annotated[dict, Depends(require_role())]) -> dict:
     c = _get_complaint_for(user, cid)
+    staff = user["role"] in TICKET_STAFF
+    messages = [m for m in store.list_messages(cid)
+                if staff or not m.get("is_draft")]
     return {
         "complaint": _complaint_payload(c, user),
         "events": store.list_events(cid),
-        "messages": store.list_messages(cid),
+        "messages": messages,
         "viewer_role": user["role"],
         "is_owner": c["user_id"] == user["id"],
     }
@@ -590,9 +643,11 @@ def complaint_detail(cid: str,
 
 @app.get("/complaints/{cid}/explanation")
 def complaint_explanation(cid: str,
-                          user: Annotated[dict, Depends(require_role())]
+                          user: Annotated[dict, Depends(
+                              require_role(*TICKET_STAFF))]
                           ) -> dict:
-    """Explication : mots TF-IDF déterminants + règles d'urgence."""
+    """Explication : mots TF-IDF déterminants + règles d'urgence.
+    Réservée au staff — le client ne voit ni urgence ni score."""
     c = _get_complaint_for(user, cid)
     from src.explain import explain_text
     text = c.get("anonymized_text") or c.get("text") or ""
@@ -752,14 +807,14 @@ def model_stage(body: StageChangeIn,
     return out
 
 
-@app.get("/predictions", dependencies=[Depends(require_auth)])
+@app.get("/predictions", dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
 def get_predictions(limit: int = 100) -> dict:
     return {"count": len(recent_predictions(limit)),
             "predictions": recent_predictions(limit)}
 
 
 @app.post("/predict", response_model=list[PredictionOut],
-          dependencies=[Depends(require_auth)])
+          dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
 def predict(req: PredictRequest) -> list[PredictionOut]:
     if holder.pipeline is None:
         raise HTTPException(503, "Modèle non chargé")
@@ -797,7 +852,7 @@ MAX_ANALYZE_ROWS = 2000
 CONFIDENCE_THRESHOLD = 0.6
 
 
-@app.post("/analyze", dependencies=[Depends(require_auth)])
+@app.post("/analyze", dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
 def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 

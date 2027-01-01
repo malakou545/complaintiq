@@ -97,10 +97,13 @@ def test_pending_blocked_from_protected_routes(client, users):
     assert client.get("/auth/me", headers=h).status_code == 200
 
 
-def test_client_active_can_use_routes(client, users):
+def test_client_active_cannot_use_ml_routes(client, users):
+    """Le client n'a accès ni à /predict, /predictions ni /analyze."""
     token = users["client"]["access_token"]
     h = {"Authorization": f"Bearer {token}"}
-    assert client.get("/predictions", headers=h).status_code == 200
+    assert client.get("/predictions", headers=h).status_code == 403
+    assert client.post("/predict", json={"complaints": []},
+                       headers=h).status_code == 403
 
 
 # ------------------------------------------------------------- admin

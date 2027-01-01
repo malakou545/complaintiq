@@ -381,6 +381,11 @@
 
   <nav id="mainNav"></nav>
 
+  <!-- ============ PAGE : ACCUEIL (par rôle) ============ -->
+  <section class="page hidden" id="page-home">
+    <div id="homeOut"><div class="empty">Chargement…</div></div>
+  </section>
+
   <!-- ============ PAGE : ANALYSE FICHIER ============ -->
   <section class="page hidden" id="page-analyze">
     <div class="card">
@@ -563,6 +568,27 @@
     <div class="grid" style="grid-template-columns:1fr">
       <div class="card" style="max-width:560px">
         <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Profil client</h2>
+        <div class="hint" id="pfWhy" style="margin-bottom:14px"></div>
+        <div id="pfIncomplete" class="hidden" style="margin-bottom:14px;padding:12px 14px;border-radius:12px;border:1px solid var(--medium);background:rgba(251,191,36,.08);font-size:13px">
+          Merci de compléter ces informations — elles servent à vous recontacter au sujet de vos réclamations.
+        </div>
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+          <input type="text" id="pfFirst" placeholder="Prénom *" maxlength="80">
+          <input type="text" id="pfLast" placeholder="Nom *" maxlength="80">
+          <input type="email" id="pfEmail" placeholder="E-mail *" maxlength="120">
+          <input type="tel" id="pfPhone" placeholder="Téléphone *" maxlength="30">
+          <input type="text" id="pfCity" placeholder="Ville *" maxlength="100">
+          <input type="text" id="pfRef" placeholder="Référence client (facultatif)" maxlength="60">
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button id="btnPfSave">Enregistrer</button>
+        </div>
+        <div class="hint" style="margin-top:10px">Visible uniquement par vous, les agents et les administrateurs — jamais par le modèle d'IA.</div>
+      </div>
+      <div class="card" style="max-width:560px">
+        <h2>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
           Mon compte</h2>
         <div class="stats" style="grid-template-columns:1fr 1fr;margin-bottom:0">
@@ -632,25 +658,31 @@ const $ = s => document.querySelector(s);
 const state = { token: localStorage.getItem('ciq_token') || '', username: localStorage.getItem('ciq_user') || '',
                 role: '', status: '', mode: 'login', lastAnalysis: null, rows: [], page: '' };
 
+const HOME_ICON = '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>';
 const ROLE_PAGES = {
-  client:  [['reclamations','Mes réclamations','<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'],
+  client:  [['home','Accueil',HOME_ICON],
+             ['reclamations','Mes réclamations','<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'],
              ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
-  agent:   [['tickets','File de tickets','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h.01M12 14h4"/>'],
+  agent:   [['home','Accueil',HOME_ICON],
+             ['tickets','File de tickets','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h.01M12 14h4"/>'],
              ['analyze','Analyse fichier','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'],
              ['quick','Prédictions rapides','<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'],
              ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
              ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
-  manager: [['pilotage','Pilotage','<path d="M3 3v18h18"/><path d="M7 15l4-6 4 3 5-8"/>'],
+  manager: [['home','Accueil',HOME_ICON],
+             ['pilotage','Pilotage','<path d="M3 3v18h18"/><path d="M7 15l4-6 4 3 5-8"/>'],
              ['analyze','Analyse fichier','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'],
              ['quick','Prédictions rapides','<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'],
              ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
              ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
-  ds:      [['modeles','Modèles & dérive','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'],
+  ds:      [['home','Accueil',HOME_ICON],
+             ['modeles','Modèles & dérive','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'],
              ['analyze','Analyse fichier','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'],
              ['quick','Prédictions rapides','<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'],
              ['history','Historique','<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
              ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
-  admin:   [['users','Utilisateurs','<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
+  admin:   [['home','Accueil',HOME_ICON],
+             ['users','Utilisateurs','<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
              ['audit',"Journal d'audit",'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>'],
              ['profil','Mon profil','<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>']],
 };
@@ -734,6 +766,7 @@ function goPage(key){
   state.page = key;
   document.querySelectorAll('#mainNav button').forEach(x=>x.classList.toggle('active',x.dataset.page===key));
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!=='page-'+key));
+  if(key==='home') loadHome();
   if(key==='history') loadHistory();
   if(key==='users') loadUsers();
   if(key==='audit') loadAudit();
@@ -749,16 +782,241 @@ async function enterApp(){
   try{
     const me = await api('/auth/me');
     state.role = me.role || state.role; state.status = me.status || state.status;
+    state.profileComplete = me.profile_complete !== false;
   }catch(e){ /* token invalide → login */ showLogin(); return; }
   if(state.status !== 'active'){ hideLogin(); showPending(); return; }
   hideLogin(); applyRoleTheme(); buildNav();
-  const first = (ROLE_PAGES[state.role]||ROLE_PAGES.client)[0][0];
+  // Le client complète son profil à la première connexion.
+  const first = (state.role==='client' && state.profileComplete===false)
+    ? 'profil' : (ROLE_PAGES[state.role]||ROLE_PAGES.client)[0][0];
   goPage(first);
   refreshStatus();
 }
 
 async function loadProfile(){
-  // page profil minimaliste (étape 1)
+  try{
+    const d = await api('/profile');
+    const p = d.profile || {};
+    $('#pfFirst').value = p.first_name || '';
+    $('#pfLast').value = p.last_name || '';
+    $('#pfEmail').value = p.email || '';
+    $('#pfPhone').value = p.phone || '';
+    $('#pfCity').value = p.city || '';
+    $('#pfRef').value = p.client_ref || '';
+    $('#pfWhy').textContent = d.why || '';
+    $('#pfIncomplete').classList.toggle('hidden', !!d.complete);
+    state.profileComplete = !!d.complete;
+  }catch(e){ /* profil indisponible : page compte seule */ }
+  const me = await api('/auth/me').catch(()=>null);
+  if(me){
+    $('#pfUser').textContent = me.username || state.username;
+    $('#pfRole').textContent = ROLE_LABELS[me.role] || me.role;
+    $('#pfStatus').textContent = me.status;
+    $('#pfSince').textContent = (me.created_at||'').slice(0,10);
+  }
+}
+
+$('#btnPfSave').onclick = async ()=>{
+  hideMsgs();
+  try{
+    const d = await api('/profile',{method:'PUT',body:JSON.stringify({
+      first_name:$('#pfFirst').value, last_name:$('#pfLast').value,
+      email:$('#pfEmail').value, phone:$('#pfPhone').value,
+      city:$('#pfCity').value, client_ref:$('#pfRef').value})});
+    state.profileComplete = !!d.complete;
+    $('#pfIncomplete').classList.toggle('hidden', !!d.complete);
+    showOk(d.complete ? 'Profil enregistré.' :
+      'Profil enregistré — il manque encore des champs obligatoires.');
+  }catch(e){ showErr(e.message); }
+};
+
+/* ---------- accueil par rôle ---------- */
+async function loadHome(){
+  const out = $('#homeOut'); if(!out) return;
+  out.innerHTML = '<div class="empty">Chargement…</div>';
+  const fn = {client:homeClient, agent:homeAgent, manager:homeManager,
+              ds:homeDs, admin:homeAdmin}[state.role];
+  try{ await (fn ? fn(out) : Promise.resolve()); }
+  catch(e){ out.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+
+const homeHero = (title, sub, cta, accent) => `
+  <div class="card home-hero" style="--ha:${accent}">
+    <h2 style="font-family:'Sora';font-size:22px;margin:0 0 6px">${esc(title)}</h2>
+    <p style="color:var(--muted);margin:0 0 16px;font-size:14px">${esc(sub)}</p>
+    ${cta}
+  </div>`;
+
+async function homeClient(out){
+  let list = [];
+  try{ list = (await api('/complaints/mine')).complaints || []; }catch(e){}
+  const open = list.filter(c=>['new','in_progress'].includes(c.status)).length;
+  const done = list.filter(c=>['resolved','closed'].includes(c.status)).length;
+  const recent = list.slice(0,3);
+  out.innerHTML = `
+    ${homeHero('Nous sommes là pour vous aider',
+      'Votre réclamation est entre de bonnes mains. Voici où vous en êtes.',
+      `<button onclick="goPage('reclamations');setTimeout(()=>$('#btnNewComplaint')?.click(),50)">+ Nouvelle réclamation</button>`,
+      'var(--accent)')}
+    <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+      <div class="stat"><b>${list.length}</b><span>réclamation(s)</span></div>
+      <div class="stat"><b>${open}</b><span>en cours</span></div>
+      <div class="stat"><b>${done}</b><span>résolue(s)</span></div>
+    </div>
+    <div class="card">
+      <h2>Dernières réclamations</h2>
+      ${recent.length?`<div class="tablewrap"><table><tbody>
+        ${recent.map(c=>`<tr style="cursor:pointer" onclick="goPage('reclamations')">
+          <td><span class="chip">${esc(c.tracking)}</span></td>
+          <td>${esc(c.subject||'(sans objet)')}</td>
+          <td>${statusBadge(c.status)}</td>
+          <td class="conf">${fmtDate(c.created_at)}</td></tr>`).join('')}
+      </tbody></table></div>`
+      :'<div class="empty">Aucune réclamation pour le moment — déposez la vôtre en un clic.</div>'}
+    </div>
+    <div class="card">
+      <h2>Aide &amp; questions fréquentes</h2>
+      <details style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:600">Comment suivre ma réclamation ?</summary>
+        <p class="hint" style="margin-top:8px">Chaque réclamation reçoit un numéro de suivi (CIQ-…). Vous pouvez suivre son statut et échanger avec l'agent depuis « Mes réclamations ».</p></details>
+      <details style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:600">Puis-je noter la réponse de l'agent ?</summary>
+        <p class="hint" style="margin-top:8px">Oui — une fois la réclamation résolue, vous pouvez noter la réponse de l'agent de 1 à 5 étoiles.</p></details>
+      <details><summary style="cursor:pointer;font-weight:600">Mes données personnelles sont-elles protégées ?</summary>
+        <p class="hint" style="margin-top:8px">Votre texte est anonymisé avant toute analyse automatique. Votre profil ne sert qu'à vous recontacter et n'est jamais transmis à l'IA.</p></details>
+    </div>`;
+}
+
+async function homeAgent(out){
+  let rows = [];
+  try{ rows = (await api('/complaints')).complaints || []; }catch(e){}
+  const open = rows.filter(c=>['new','in_progress'].includes(c.status));
+  const urgent = open.filter(c=>c.urgency==='high');
+  const esc = open.filter(c=>c.escalated);
+  const today = new Date().toISOString().slice(0,10);
+  const dueToday = open.filter(c=>(c.created_at||'').slice(0,10)===today).length;
+  const top = [...open].sort((a,b)=>(b.urgency_score||0)-(a.urgency_score||0)).slice(0,5);
+  out.innerHTML = `
+    ${homeHero('File de traitement',
+      'Tickets ouverts triés par urgence — traitez d\'abord les plus critiques.',
+      `<button onclick="goPage('tickets')">Ouvrir la file</button>`,
+      'var(--accent)')}
+    <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+      <div class="stat"><b>${open.length}</b><span>à traiter</span></div>
+      <div class="stat"><b>${urgent.length}</b><span>urgence haute</span></div>
+      <div class="stat"><b>${esc.length}</b><span>escaladés</span></div>
+      <div class="stat"><b>${dueToday}</b><span>déposés aujourd'hui</span></div>
+    </div>
+    <div class="grid" style="grid-template-columns:2fr 1fr">
+      <div class="card">
+        <h2>À traiter en priorité</h2>
+        ${top.length?top.map(c=>`
+          <div class="row" style="margin:0 0 10px;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:10px">
+            <div><span class="chip">${esc(c.tracking)}</span> ${esc(c.subject||'(sans objet)')}
+              <div class="conf">${esc(c.client_profile?.first_name||c.owner||'client')} · ${fmtDate(c.created_at)}</div></div>
+            <div>${urgBadge(c.urgency)} <button class="ghost mini" onclick="goPage('detail');openComplaint('${c.id}')">Traiter</button></div>
+          </div>`).join('')
+        :'<div class="empty">Aucun ticket ouvert — belle journée. 🎉</div>'}
+      </div>
+      <div class="card">
+        <h2>Répondre avec empathie</h2>
+        <ul class="hint" style="margin:0;padding-left:18px;line-height:1.9">
+          <li>Reconnaissez le problème avant d'expliquer.</li>
+          <li>Proposez une suite concrète et un délai.</li>
+          <li>Un brouillon IA est disponible — relisez-le toujours.</li>
+          <li>Jamais de données personnelles dans vos réponses.</li>
+        </ul>
+      </div>
+    </div>`;
+}
+
+async function homeManager(out){
+  let d = null;
+  try{ d = await api('/analytics/dashboard?days=30'); }catch(e){}
+  if(!d){ out.innerHTML='<div class="empty">Tableau de bord indisponible.</div>'; return; }
+  const k = d.kpis || {};
+  const themes = (d.themes||[]).slice(0,3);
+  const actions = [];
+  if(k.open>0) actions.push(`Traiter les ${k.open} réclamation(s) encore ouverte(s).`);
+  if(k.escalated>0) actions.push(`Examiner les ${k.escalated} escalade(s) en cours.`);
+  if(k.avg_rating!=null && k.avg_rating<3) actions.push('La note moyenne est basse — renforcer la qualité des réponses.');
+  if(!actions.length) actions.push('Situation stable — poursuivre le suivi des thèmes prioritaires.');
+  out.innerHTML = `
+    ${homeHero('Pilotage', 'Indicateurs des 30 derniers jours — aucun contenu de réclamation exposé ici.',
+      `<button onclick="goPage('pilotage')">Voir le pilotage complet</button>`, 'var(--accent)')}
+    <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <div class="stat"><b>${k.total??'—'}</b><span>réclamations</span></div>
+      <div class="stat"><b>${k.open??'—'}</b><span>ouvertes</span></div>
+      <div class="stat"><b>${k.resolved??'—'}</b><span>résolues</span></div>
+      <div class="stat"><b>${k.avg_resolution_hours!=null?k.avg_resolution_hours+' h':'—'}</b><span>délai moyen</span></div>
+      <div class="stat"><b>${k.avg_rating!=null?k.avg_rating+'/5':'—'}</b><span>note clients</span></div>
+      <div class="stat"><b>${k.escalated??'—'}</b><span>escaladées</span></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h2>Thèmes en hausse</h2>
+        ${themes.length?themes.map(t=>`<div class="row" style="margin:0 0 8px;justify-content:space-between">
+          <span>${esc(t.label)}</span><span class="conf">${t.count} · urgence ${t.avg_urgency}</span></div>`).join('')
+        :'<div class="empty">Pas encore de thème.</div>'}</div>
+      <div class="card"><h2>Prochaines actions</h2>
+        <ul style="margin:0;padding-left:18px;line-height:2">${actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul></div>
+    </div>`;
+}
+
+async function homeDs(out){
+  const [v, dr] = await Promise.allSettled([
+    api('/models/versions'), api('/models/drift')]);
+  const versions = v.status==='fulfilled' ? (v.value.versions||[]) : [];
+  const prod = versions.find(x=>x.stage==='Production') || versions[0];
+  const drift = dr.status==='fulfilled' ? dr.value : {available:false};
+  const f1 = prod?.metrics?.f1_macro;
+  out.innerHTML = `
+    ${homeHero('Modèles & dérive', 'État du modèle de catégorisation et bonnes pratiques avant toute promotion.',
+      `<button onclick="goPage('modeles')">Gérer les modèles</button>`, 'var(--accent)')}
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h2>Modèle en production</h2>
+        ${prod?`<div class="stat"><b style="font-size:20px">v${esc(prod.version)}</b><span>version · ${esc(prod.stage)}</span></div>
+          <div class="hint" style="margin-top:8px">F1 macro : ${f1!=null?f1.toFixed(4):'—'} · run ${esc((prod.run_id||'').slice(0,8))||'—'}</div>`
+        :'<div class="empty">Aucune version enregistrée.</div>'}</div>
+      <div class="card"><h2>Dérive des données</h2>
+        ${drift.available
+          ? `<div class="stat"><b style="font-size:20px">${drift.drift_detected?'⚠ oui':'✓ non'}</b><span>${(drift.drifted_columns||[]).length} colonne(s) dérivée(s)</span></div>
+             <div class="hint" style="margin-top:8px">Récent ${drift.n_current} vs référence ${drift.n_reference} exemples (textes anonymisés).</div>`
+          :`<div class="empty">${esc(drift.reason||'Rapport de dérive indisponible.')}</div>`}</div>
+    </div>
+    <div class="card"><h2>Avant de promouvoir une version</h2>
+      <ul style="margin:0;padding-left:18px;line-height:2">
+        <li>Comparez le F1 macro sur le <b>même jeu de test fixe</b> que la version en production.</li>
+        <li>Vérifiez le rapport de dérive — un modèle réentraîné sur des données différentes peut régresser.</li>
+        <li>Exigez au moins 30 exemples de test ; en dessous, les métriques ne sont pas fiables.</li>
+        <li>La promotion est journalisée ; un forçage manuel reste tracé dans l'audit.</li>
+      </ul></div>`;
+}
+
+async function homeAdmin(out){
+  const [u, a] = await Promise.allSettled([
+    api('/admin/users'), api('/admin/audit?limit=8')]);
+  const users = u.status==='fulfilled' ? (u.value.users||[]) : [];
+  const pending = users.filter(x=>x.status==='pending').length;
+  const events = a.status==='fulfilled' ? (a.value.events||[]) : [];
+  out.innerHTML = `
+    ${homeHero('Administration', 'Comptes, rôles et journal de sécurité.',
+      `<button onclick="goPage('users')">Gérer les comptes</button>`, 'var(--accent)')}
+    <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+      <div class="stat"><b>${users.length}</b><span>comptes</span></div>
+      <div class="stat"><b>${pending}</b><span>à valider</span></div>
+      <div class="stat"><b>${users.filter(x=>x.role==='admin').length}</b><span>admins</span></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h2>Rappels de sécurité</h2>
+        <ul style="margin:0;padding-left:18px;line-height:2">
+          <li>Validez les comptes agents/manager/ds en attente.</li>
+          <li>Jamais de rôle <b>admin</b> à l'inscription — utilisez la CLI ou le bootstrap.</li>
+          <li>Suspension effective immédiatement : vérifiez les comptes dormants.</li>
+          <li>Les interfaces d'administration ne doivent pas être exposées publiquement.</li>
+        </ul></div>
+      <div class="card"><h2>Derniers événements</h2>
+        ${events.length?events.map(e=>`<div class="row" style="margin:0 0 8px;justify-content:space-between">
+          <span>${esc(e.action||'')}</span><span class="conf">${fmtDate(e.created_at)}</span></div>`).join('')
+        :'<div class="empty">Journal vide.</div>'}</div>
+    </div>`;
 }
 
 /* ---------- thème clair/sombre ---------- */
@@ -1153,13 +1411,12 @@ function renderDetail(d){
 
       <div class="card">
         <h2>Classification automatique</h2>
-        <div class="stats" style="grid-template-columns:1fr 1fr">
-          <div class="stat"><b style="font-size:17px">${esc(c.category||'—')}</b><span>catégorie${c.category_confidence?` · ${(c.category_confidence*100).toFixed(0)}%`:''}</span></div>
-          <div class="stat"><b style="font-size:17px">${urgBadge(c.urgency)}</b><span>urgence${c.urgency_score?` · score ${c.urgency_score}`:''}</span></div>
+        <div class="stats" style="grid-template-columns:${staff?'1fr 1fr':'1fr'}">
+          <div class="stat"><b style="font-size:17px">${esc(c.category||'—')}</b><span>catégorie${staff&&c.category_confidence?` · ${(c.category_confidence*100).toFixed(0)}%`:''}</span></div>
+          ${staff?`<div class="stat"><b style="font-size:17px">${urgBadge(c.urgency)}</b><span>urgence${c.urgency_score?` · score ${c.urgency_score}`:''}</span></div>`:''}
         </div>
-        ${reasons.length?`<div class="hint" style="margin-top:8px">Règles déclenchées : ${reasons.map(esc).join(' · ')}</div>`:''}
-        <button class="ghost mini" id="btnExplain" style="margin-top:10px">✨ Voir l'explication</button>
-        <div id="explainBox"></div>
+        ${staff&&reasons.length?`<div class="hint" style="margin-top:8px">Règles déclenchées : ${reasons.map(esc).join(' · ')}</div>`:''}
+        ${staff?'<button class="ghost mini" id="btnExplain" style="margin-top:10px">✨ Voir l\'explication</button><div id="explainBox"></div>':''}
       </div>
 
       <div class="card">
