@@ -16,3 +16,4 @@ type: Opaque
 stringData:
   # Remplacer par une vraie valeur (ou sceller via External Secrets)
   PREDICTION_API_KEY: "changeme"
+  JWT_SECRET: "changeme"

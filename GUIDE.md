@@ -211,9 +211,12 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
 | `/` | GET | non | **Dashboard web** (HTML/CSS/JS vanilla, `api/static/index.html`) |
 | `/health` | GET | non | statut + modèle chargé |
 | `/model` | GET | non | version + source du modèle |
-| `/predict` | POST | `X-API-Key` | batch de textes → catégorie + urgence ; **persiste en SQLite** |
-| `/analyze` | POST | `X-API-Key` | **upload fichier** → pipeline complet (nettoyage→PII→catégorie→urgence→thèmes→priorités) |
-| `/predictions` | GET | `X-API-Key` | historique SQLite |
+| `/auth/register` | POST | non | crée un compte → renvoie un JWT |
+| `/auth/login` | POST | non | identifiants → JWT Bearer |
+| `/auth/me` | GET | JWT | utilisateur courant |
+| `/predict` | POST | JWT ou `X-API-Key` | batch de textes → catégorie + urgence ; **persiste en SQLite** |
+| `/analyze` | POST | JWT ou `X-API-Key` | **upload fichier** → pipeline complet (nettoyage→PII→catégorie→urgence→thèmes→priorités) |
+| `/predictions` | GET | JWT ou `X-API-Key` | historique SQLite |
 | `/metrics` | GET | non | métriques Prometheus |
 | `/docs` | GET | non | Swagger UI |
 
@@ -225,11 +228,18 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
   export CSV côté client. Bouton « Utiliser l'exemple CSV » sans fichier.
 - **Onglet « Prédictions rapides »** : saisie multi-lignes → résultats.
 - **Onglet « Historique »** : toutes les prédictions persistées.
-- Clé API mémorisée dans `localStorage` ; badges de statut temps réel.
+- **Authentification JWT** : écran de login/inscription (overlay), token
+  Bearer mémorisé dans `localStorage`, déconnexion, retour au login sur 401.
 
 ### Sécurité & persistance
 
-- `X-API-Key` comparée à `PREDICTION_API_KEY` (env) → 401 sinon.
+- **JWT** (`api/auth.py`) : `/auth/register` et `/auth/login` émettent un
+  token HS256 signé avec `JWT_SECRET` (env), expiration `JWT_EXPIRE_MINUTES`
+  (défaut 24 h). Mots de passe hashés bcrypt. Comptes dans SQLite
+  `AUTH_DB` (défaut `data/processed/users.db`). Bootstrap optionnel via
+  `AUTH_BOOTSTRAP_USER` / `AUTH_BOOTSTRAP_PASSWORD`.
+- `X-API-Key` comparée à `PREDICTION_API_KEY` (env) reste acceptée pour les
+  accès machine (scripts, CI) → 401 sinon.
 - SQLite `data/processed/predictions.db` : table `predictions` avec
   `id, text, pred_category, category_confidence, urgency, model_version,
   prediction_ts` — chaque prédiction `/predict` y est enregistrée.
@@ -416,6 +426,7 @@ get_historical_features(entity_df)                        # entraînement point-
 |---|---|---|
 | SQLite prédictions + version | table `predictions`, `model_version`, `prediction_ts` | ✅ vérifié en base |
 | Clé API | header `X-API-Key` = `PREDICTION_API_KEY` | ✅ 401/200 testés |
+| Auth JWT | `/auth/register` + `/auth/login` → Bearer HS256, bcrypt, expiration | ✅ 11 tests (`tests/test_auth.py`) |
 | Baseline simple | `evaluate_dummy_baseline()` DummyClassifier stratifié | ✅ |
 | Train/Val/Test | `split_train_val_test()` 70/10/20 stratifié | ✅ |
 | Promotion explicite | `promote_model.py --to Production` | ✅ v4 promue |
@@ -437,9 +448,14 @@ streamlit run app.py            # http://localhost:8501
 # ── API + UI web + monitoring ──────────────────────────
 docker compose up -d --build    # api:8000 mlflow:5000 prometheus:9090 grafana:3000
 curl http://localhost:8000/health
-curl -X POST http://localhost:8000/predict -H "X-API-Key: changeme" \
+# login JWT puis appel protégé :
+TOKEN=$(curl -s -X POST http://localhost:8000/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"username":"admin","password":"..."}' | python -c "import sys,json;print(json.json.loads(sys.stdin.read())['access_token'])")
+curl -X POST http://localhost:8000/predict -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
      -d '{"complaints":[{"id":"T1","text":"fraud on my card"}]}'
+# ou accès machine via clé API :
 curl -X POST http://localhost:8000/analyze -H "X-API-Key: changeme" \
      -F "file=@ma_reclamations.csv"
 
