@@ -714,25 +714,41 @@ class StageChangeIn(BaseModel):
     version: str = Field(min_length=1, max_length=20)
     stage: str = Field(min_length=1, max_length=20)
     confirm: bool = False
+    force: bool = False
 
 
 @app.post("/models/versions/stage")
 def model_stage(body: StageChangeIn,
                 user: Annotated[dict, Depends(
                     require_role(*DS_STAFF))]) -> dict:
-    """Promotion / rollback / archivage — confirmation explicite requise."""
+    """Promotion / rollback / archivage — confirmation explicite requise.
+
+    La promotion vers Production peut exiger ``force=true`` si le modèle
+    est moins bon que la version en place ou évalué sur trop peu
+    d'exemples (HTTP 409 avec les raisons sinon)."""
     if not body.confirm:
         raise HTTPException(400, "Confirmation requise (confirm=true)")
     from api import models
     try:
-        out = models.transition(body.version, body.stage)
+        out = models.transition(body.version, body.stage,
+                                force=body.force)
+    except models.PromotionRequiresForce as exc:
+        raise HTTPException(409, {
+            "error": "promotion_a_risque",
+            "detail": str(exc),
+            "reasons": exc.reasons,
+        }) from exc
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except Exception as exc:
         log.exception("transition de version impossible")
         raise HTTPException(503, f"MLflow indisponible : {exc}") from exc
-    auth.audit(user["id"], "model.stage", body.version,
-               f"→ {body.stage}")
+    detail = f"→ {body.stage}"
+    if body.force:
+        detail += " (forcée)"
+    if out.get("warnings"):
+        detail += " — " + " ; ".join(out["warnings"])
+    auth.audit(user["id"], "model.stage", body.version, detail)
     return out
 
 

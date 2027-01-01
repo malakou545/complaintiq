@@ -7,6 +7,7 @@ retournent ``available=False`` au lieu de planter.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import tempfile
 from pathlib import Path
@@ -20,6 +21,9 @@ log = logging.getLogger(__name__)
 
 MODEL_NAME = "complaintiq-classifier"
 STAGES = ("None", "Staging", "Production", "Archived")
+# Sous ce seuil, les métriques d'évaluation ne sont pas assez fiables
+# pour comparer des versions — une promotion exige un forçage explicite.
+MIN_EVAL_EXAMPLES = 30
 
 
 def _mlflow():
@@ -35,6 +39,15 @@ def _client():
 def _mlflow_uri() -> str | None:
     import os
     return os.getenv("MLFLOW_TRACKING_URI") or None
+
+
+class PromotionRequiresForce(Exception):
+    """La promotion vers Production présente un risque (modèle moins bon
+    ou jeu de test trop petit) — exige ``force=True`` après avertissement."""
+
+    def __init__(self, reasons: list[str]):
+        self.reasons = reasons
+        super().__init__("Promotion à risque : " + " ; ".join(reasons))
 
 
 def available() -> bool:
@@ -120,6 +133,16 @@ def training_rows() -> list[dict]:
     return store.training_rows()
 
 
+def is_test_row(row: dict) -> bool:
+    """Appartenance au jeu de test FIXE : ~20 % des lignes, déterminée par
+    hash de l'identifiant de réclamation (ou du texte en repli). Un même
+    exemple reste toujours du même côté du split, d'un réentraînement à
+    l'autre — les métriques sont comparables entre versions."""
+    key = str(row.get("complaint_id") or row.get("text") or "")
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()
+    return int(digest[:8], 16) % 5 == 0
+
+
 def retrain() -> dict:
     """Réentraînement sur les réclamations anonymisées + corrections.
 
@@ -137,20 +160,23 @@ def retrain() -> dict:
                 "reason": "Une seule classe — réentraînement impossible"}
 
     from src.classify import BaselineClassifier, evaluate_classifier
-    df = pd.DataFrame(rows)
-    # split simple 80/20 stratifié par label
-    df = df.sample(frac=1.0, random_state=42).reset_index(drop=True)
-    n_test = max(5, int(len(df) * 0.2))
-    test, train = df.iloc[:n_test], df.iloc[n_test:]
-    if train["label"].nunique() < 2 or test["label"].nunique() < 2:
+    # Split FIXE et déterministe : le même jeu de test sert à toutes les
+    # versions → comparaison des métriques possible d'une version à l'autre.
+    test = [r for r in rows if is_test_row(r)]
+    train = [r for r in rows if not is_test_row(r)]
+    if len(train) < 2 or len(test) < 2 \
+            or len({r["label"] for r in train}) < 2 \
+            or len({r["label"] for r in test}) < 2:
         return {"available": False,
                 "reason": "Répartition train/test insuffisante par classe"}
+    test_df = pd.DataFrame(test)
+    train_df = pd.DataFrame(train)
 
-    clf = BaselineClassifier().fit(train["text"].tolist(),
-                                   train["label"].tolist())
-    proba = clf.predict_proba(test["text"].tolist())
+    clf = BaselineClassifier().fit(train_df["text"].tolist(),
+                                   train_df["label"].tolist())
+    proba = clf.predict_proba(test_df["text"].tolist())
     preds = [str(clf.classes_[i]) for i in proba.argmax(axis=1)]
-    metrics = evaluate_classifier(test["label"].tolist(), preds, proba)
+    metrics = evaluate_classifier(test_df["label"].tolist(), preds, proba)
 
     # --- MLflow : run + artefact + version Staging ---
     mlflow = _mlflow()
@@ -158,11 +184,13 @@ def retrain() -> dict:
     version = None
     with mlflow.start_run(run_name="retrain-from-corrections") as run:
         mlflow.log_params({"model": "tfidf-logreg-retrain",
-                           "n_train": len(train), "n_test": len(test),
+                           "n_train": len(train_df), "n_test": len(test_df),
+                           "eval_split": "sha1-id-mod5-fixed",
                            "source": "complaints+corrections"})
         for k, v in metrics.items():
             if isinstance(v, (int, float)):
                 mlflow.log_metric(k, v)
+        mlflow.log_metric("n_test_examples", len(test_df))
         local = Path(tempfile.mkdtemp(prefix="ciq_model_"))
         joblib.dump(clf.pipeline, local / "model.joblib")
         mlflow.log_artifacts(str(local), artifact_path="classifier")
@@ -176,15 +204,95 @@ def retrain() -> dict:
         except Exception:
             log.exception("enregistrement MLflow impossible")
     return {"available": True, "version": version, "metrics": metrics,
-            "n_train": len(train), "n_test": len(test),
+            "n_train": len(train_df), "n_test": len(test_df),
+            "eval_split": "fixed",
             "run_id": run.info.run_id}
 
 
-def transition(version: str, stage: str) -> dict:
-    """Change le stage d'une version (promotion / rollback / archivage)."""
+def _version_eval(version: str) -> dict | None:
+    """Métriques + paramètres du run associé à une version de modèle."""
+    try:
+        client = _client()
+        mv = client.get_model_version(MODEL_NAME, str(version))
+        if not mv.run_id:
+            return None
+        run = _mlflow().get_run(mv.run_id)
+        return {
+            "metrics": {k: v for k, v in run.data.metrics.items()
+                        if not k.startswith("baseline_")},
+            "params": dict(run.data.params),
+            "run_id": mv.run_id,
+        }
+    except Exception:
+        log.exception("évaluation de la version %s illisible", version)
+        return None
+
+
+def _production_version(exclude: str) -> dict | None:
+    """Version actuellement en Production (hors ``exclude``), la plus
+    récente par numéro de version."""
+    try:
+        client = _client()
+        prod = [mv for mv in client.search_model_versions(
+            f"name='{MODEL_NAME}'")
+            if mv.current_stage == "Production"
+            and str(mv.version) != str(exclude)]
+        if not prod:
+            return None
+        prod.sort(key=lambda mv: int(mv.version), reverse=True)
+        return {"version": prod[0].version,
+                "eval": _version_eval(prod[0].version)}
+    except Exception:
+        log.exception("recherche de la version Production impossible")
+        return None
+
+
+def promotion_risks(version: str) -> list[str]:
+    """ Raisons de refus d'une promotion vers Production :
+    modèle moins bon que la version en place, ou jeu de test trop petit,
+    ou métriques impossibles à comparer. Liste vide = promotion sûre."""
+    risks: list[str] = []
+    ev = _version_eval(version)
+    if ev is None:
+        return [("évaluation de la version candidate impossible "
+                 "(run MLflow illisible)")]
+    n_test = int(ev["params"].get("n_test")
+                 or ev["metrics"].get("n_test_examples") or 0)
+    if n_test < MIN_EVAL_EXAMPLES:
+        risks.append(
+            f"jeu de test trop petit ({n_test} < {MIN_EVAL_EXAMPLES} "
+            "exemples) — métriques peu fiables")
+    prod = _production_version(version)
+    if prod is not None and prod.get("eval") is not None:
+        cand_f1 = ev["metrics"].get("f1_macro")
+        prod_f1 = prod["eval"]["metrics"].get("f1_macro")
+        if cand_f1 is None or prod_f1 is None:
+            risks.append("métriques F1 absentes — comparaison impossible")
+        elif float(cand_f1) < float(prod_f1):
+            risks.append(
+                f"F1 macro inférieur à la version Production "
+                f"v{prod['version']} ({cand_f1:.4f} < {prod_f1:.4f})")
+    return risks
+
+
+def transition(version: str, stage: str, force: bool = False) -> dict:
+    """Change le stage d'une version (promotion / rollback / archivage).
+
+    Une promotion vers Production vérifie d'abord que le modèle n'est pas
+    moins bon que la version en place et que son jeu de test est assez
+    grand ; sinon ``PromotionRequiresForce`` est levée (sauf ``force``).
+    """
     if stage not in STAGES:
         raise ValueError(f"Stage invalide (choix : {', '.join(STAGES)})")
+    risks: list[str] = []
+    if stage == "Production":
+        risks = promotion_risks(version)
+        if risks and not force:
+            raise PromotionRequiresForce(risks)
     client = _client()
     client.transition_model_version_stage(
         name=MODEL_NAME, version=str(version), stage=stage)
-    return {"version": str(version), "stage": stage}
+    out = {"version": str(version), "stage": stage}
+    if risks:
+        out["warnings"] = risks
+    return out
