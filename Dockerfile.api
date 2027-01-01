@@ -8,6 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements-api.txt .
 RUN pip install --no-cache-dir --retries 10 --timeout 120 -r requirements-api.txt
 
+# Modèle spaCy pour le NER Presidio en français (repli sur les regex
+# d'anonymisation si le téléchargement ou la langue échoue).
+RUN python -m spacy download fr_core_news_md || true
+
 COPY . .
 
 ENV PYTHONPATH=/app
