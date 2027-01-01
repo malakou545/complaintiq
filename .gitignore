@@ -30,6 +30,9 @@ data/annotations/*
 !data/annotations/**/*.dvc
 dvc-remote/
 predictions.db
+complaints.db
+users.db
+data/attachments/
 
 # OS / IDE
 .DS_Store

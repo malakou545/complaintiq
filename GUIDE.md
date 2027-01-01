@@ -231,13 +231,31 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
 - **Authentification JWT** : écran de login/inscription (overlay), token
   Bearer mémorisé dans `localStorage`, déconnexion, retour au login sur 401.
 
-### Sécurité & persistance
+### Sécurité, rôles & persistance
 
 - **JWT** (`api/auth.py`) : `/auth/register` et `/auth/login` émettent un
   token HS256 signé avec `JWT_SECRET` (env), expiration `JWT_EXPIRE_MINUTES`
   (défaut 24 h). Mots de passe hashés bcrypt. Comptes dans SQLite
   `AUTH_DB` (défaut `data/processed/users.db`). Bootstrap optionnel via
-  `AUTH_BOOTSTRAP_USER` / `AUTH_BOOTSTRAP_PASSWORD`.
+  `AUTH_BOOTSTRAP_USER` / `AUTH_BOOTSTRAP_PASSWORD` (crée ou promeut admin).
+- **Rôles** : `client`, `agent`, `manager`, `ds`, `admin`. À l'inscription
+  le choix est limité à client/agent/manager/ds (`admin` refusé) ; `client`
+  est actif immédiatement, les autres rôles restent `pending` jusqu'à
+  validation admin. Permissions revérifiées en base à chaque requête
+  (`require_role()`) — un changement de rôle/statut est effectif sans
+  re-login. `X-API-Key` = accès machine niveau admin (scripts).
+- **Admin** : `GET /admin/users`, `POST /admin/users/{id}/status`,
+  `POST /admin/users/{id}/role`, `GET /admin/audit` — actions journalisées
+  dans `audit_log`.
+- **Domaine réclamations** (`api/db.py`, base `COMPLAINTS_DB`) :
+  `complaints` (statuts new/in_progress/resolved/closed, escalade,
+  `text` original + `anonymized_text` — seul l'anonymisé part au LLM et au
+  réentraînement), `complaint_events` (historique de cycle de vie),
+  `complaint_messages` (réponses, brouillons LLM, notation client 1-5),
+  `category_corrections` (corrections réutilisables pour le réentraînement).
+- **Fichiers joints** : `ATTACHMENTS_DIR` (défaut `data/attachments`), hors
+  dossier public, extensions + 5 Mo max, téléchargement après contrôle
+  des droits.
 - `X-API-Key` comparée à `PREDICTION_API_KEY` (env) reste acceptée pour les
   accès machine (scripts, CI) → 401 sinon.
 - SQLite `data/processed/predictions.db` : table `predictions` avec

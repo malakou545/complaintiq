@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from api import auth
+from api import auth, db as store
 
 SEED = 42
 DB_PATH = Path(os.getenv("PREDICTIONS_DB", "data/processed/predictions.db"))
@@ -146,6 +146,7 @@ def load_model() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     auth.bootstrap_admin()
+    store.init_db()
     load_model()
     yield
 
@@ -161,21 +162,67 @@ def require_auth(
     authorization: str = Header(default=""),
     x_api_key: str = Header(default=""),
 ) -> str:
-    """Accepte un JWT Bearer (utilisateurs) ou la clé API (accès machine)."""
-    if authorization.startswith("Bearer "):
-        username = auth.decode_token(authorization[7:].strip())
-        if username:
-            return username
-        raise HTTPException(401, "Token JWT invalide ou expiré")
-    if API_KEY and x_api_key == API_KEY:
-        return "api-key"
-    raise HTTPException(401, "Authentification requise "
-                             "(Bearer JWT ou X-API-Key)")
+    """Authentification requise (tout rôle actif) — retourne le username."""
+    user = require_role()(authorization=authorization, x_api_key=x_api_key)
+    return user["username"]
 
 
 class CredentialsIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
+    role: str = Field(default="client", max_length=16)
+
+
+def _public_user(user: dict) -> dict:
+    return {"id": user["id"], "username": user["username"],
+            "role": user["role"], "status": user["status"],
+            "created_at": user["created_at"]}
+
+
+def current_user(
+    authorization: str = Header(default=""),
+) -> dict:
+    """Utilisateur authentifié quel que soit son statut (login, /auth/me)."""
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Authentification requise")
+    username = auth.decode_token(authorization[7:].strip())
+    if not username:
+        raise HTTPException(401, "Token JWT invalide ou expiré")
+    user = auth.get_user(username)
+    if not user:
+        raise HTTPException(401, "Compte introuvable")
+    return user
+
+
+def require_role(*roles: str):
+    """Dépendance : JWT Bearer → utilisateur frais depuis la base.
+
+    - X-API-Key valide = accès machine, traité comme admin (scripts).
+    - Compte pending/suspended → 403.
+    - Rôle hors ``roles`` → 403.
+    """
+    def dep(authorization: str = Header(default=""),
+            x_api_key: str = Header(default="")) -> dict:
+        if authorization.startswith("Bearer "):
+            username = auth.decode_token(authorization[7:].strip())
+            if not username:
+                raise HTTPException(401, "Token JWT invalide ou expiré")
+            user = auth.get_user(username)
+            if not user:
+                raise HTTPException(401, "Compte introuvable")
+        elif API_KEY and x_api_key == API_KEY:
+            return {"id": "api-key", "username": "api-key",
+                    "role": "admin", "status": "active"}
+        else:
+            raise HTTPException(401, "Authentification requise "
+                                     "(Bearer JWT ou X-API-Key)")
+        if user["status"] != "active":
+            raise HTTPException(403, "Compte en attente de validation "
+                                     "ou suspendu")
+        if roles and user["role"] not in roles:
+            raise HTTPException(403, "Droits insuffisants pour cette ressource")
+        return user
+    return dep
 
 
 # ------------------------------------------------------------------- schemas
@@ -225,10 +272,12 @@ def model_info() -> dict:
 @app.post("/auth/register")
 def register(creds: CredentialsIn) -> dict:
     try:
-        user = auth.create_user(creds.username, creds.password)
+        user = auth.create_user(creds.username, creds.password, creds.role)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return {"username": user["username"],
+    auth.audit(None, "user.register", user["username"], f"role={user['role']}")
+    return {"username": user["username"], "role": user["role"],
+            "status": user["status"],
             "access_token": auth.create_token(user["username"]),
             "token_type": "bearer"}
 
@@ -238,14 +287,55 @@ def login(creds: CredentialsIn) -> dict:
     user = auth.authenticate(creds.username, creds.password)
     if not user:
         raise HTTPException(401, "Identifiants invalides")
-    return {"username": user["username"],
+    return {"username": user["username"], "role": user["role"],
+            "status": user["status"],
             "access_token": auth.create_token(user["username"]),
             "token_type": "bearer"}
 
 
 @app.get("/auth/me")
-def me(username: str = Depends(require_auth)) -> dict:
-    return {"username": username}
+def me(user: dict = Depends(current_user)) -> dict:
+    return _public_user(user)
+
+
+# ------------------------------------------------------------- admin routes
+
+@app.get("/admin/users", dependencies=[Depends(require_role("admin"))])
+def admin_users() -> dict:
+    return {"users": auth.list_users()}
+
+
+class StatusIn(BaseModel):
+    status: str = Field(min_length=1, max_length=16)
+
+
+class RoleIn(BaseModel):
+    role: str = Field(min_length=1, max_length=16)
+
+
+@app.post("/admin/users/{user_id}/status")
+def admin_set_status(user_id: str, body: StatusIn,
+                     actor: dict = Depends(require_role("admin"))) -> dict:
+    try:
+        user = auth.set_user_status(actor, user_id, body.status)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _public_user(user)
+
+
+@app.post("/admin/users/{user_id}/role")
+def admin_set_role(user_id: str, body: RoleIn,
+                   actor: dict = Depends(require_role("admin"))) -> dict:
+    try:
+        user = auth.set_user_role(actor, user_id, body.role)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _public_user(user)
+
+
+@app.get("/admin/audit", dependencies=[Depends(require_role("admin"))])
+def admin_audit(limit: int = 200) -> dict:
+    return {"events": auth.list_audit(limit)}
 
 
 @app.get("/predictions", dependencies=[Depends(require_auth)])
