@@ -91,9 +91,11 @@ python scripts/promote_model.py --to Production --version 1
 python scripts/promote_model.py --rollback
 python scripts/promote_model.py --list
 
-# 3. Servir les prédictions
+# 3. Servir les prédictions (auth JWT ou clé API)
 uvicorn api.main:app --port 8000
-curl -H "X-API-Key: $PREDICTION_API_KEY" -X POST localhost:8000/predict \
+TOKEN=$(curl -s -X POST localhost:8000/auth/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"<mdp>"}' | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+curl -H "Authorization: Bearer $TOKEN" -X POST localhost:8000/predict \
   -H "Content-Type: application/json" \
   -d '{"complaints":[{"id":"CMP-1","text":"charged twice for subscription"}]}'
 

@@ -6,7 +6,8 @@ Endpoints :
 - GET  /model        → version du modèle chargé (depuis MLflow Registry)
 - GET  /metrics      → métriques Prometheus
 
-Sécurité : header ``X-API-Key`` obligatoire (env ``PREDICTION_API_KEY``).
+Sécurité : JWT Bearer (login via ``/auth/login``) ou header ``X-API-Key``
+(env ``PREDICTION_API_KEY``) pour les accès machine.
 Persistance : SQLite (prédictions + version du modèle utilisée).
 """
 
@@ -25,6 +26,8 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
+
+from api import auth
 
 SEED = 42
 DB_PATH = Path(os.getenv("PREDICTIONS_DB", "data/processed/predictions.db"))
@@ -142,6 +145,7 @@ def load_model() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    auth.bootstrap_admin()
     load_model()
     yield
 
@@ -153,11 +157,25 @@ Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 # --------------------------------------------------------------------- auth
 
-def require_api_key(x_api_key: str = Header(default="")) -> None:
-    if not API_KEY:
-        raise HTTPException(503, "PREDICTION_API_KEY non configurée côté serveur")
-    if x_api_key != API_KEY:
-        raise HTTPException(401, "Clé API invalide ou absente")
+def require_auth(
+    authorization: str = Header(default=""),
+    x_api_key: str = Header(default=""),
+) -> str:
+    """Accepte un JWT Bearer (utilisateurs) ou la clé API (accès machine)."""
+    if authorization.startswith("Bearer "):
+        username = auth.decode_token(authorization[7:].strip())
+        if username:
+            return username
+        raise HTTPException(401, "Token JWT invalide ou expiré")
+    if API_KEY and x_api_key == API_KEY:
+        return "api-key"
+    raise HTTPException(401, "Authentification requise "
+                             "(Bearer JWT ou X-API-Key)")
+
+
+class CredentialsIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
 
 
 # ------------------------------------------------------------------- schemas
@@ -202,14 +220,42 @@ def model_info() -> dict:
             "model_name": MODEL_NAME}
 
 
-@app.get("/predictions", dependencies=[Depends(require_api_key)])
+# ------------------------------------------------------------- auth routes
+
+@app.post("/auth/register")
+def register(creds: CredentialsIn) -> dict:
+    try:
+        user = auth.create_user(creds.username, creds.password)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"username": user["username"],
+            "access_token": auth.create_token(user["username"]),
+            "token_type": "bearer"}
+
+
+@app.post("/auth/login")
+def login(creds: CredentialsIn) -> dict:
+    user = auth.authenticate(creds.username, creds.password)
+    if not user:
+        raise HTTPException(401, "Identifiants invalides")
+    return {"username": user["username"],
+            "access_token": auth.create_token(user["username"]),
+            "token_type": "bearer"}
+
+
+@app.get("/auth/me")
+def me(username: str = Depends(require_auth)) -> dict:
+    return {"username": username}
+
+
+@app.get("/predictions", dependencies=[Depends(require_auth)])
 def get_predictions(limit: int = 100) -> dict:
     return {"count": len(recent_predictions(limit)),
             "predictions": recent_predictions(limit)}
 
 
 @app.post("/predict", response_model=list[PredictionOut],
-          dependencies=[Depends(require_api_key)])
+          dependencies=[Depends(require_auth)])
 def predict(req: PredictRequest) -> list[PredictionOut]:
     if holder.pipeline is None:
         raise HTTPException(503, "Modèle non chargé")
@@ -247,7 +293,7 @@ MAX_ANALYZE_ROWS = 2000
 CONFIDENCE_THRESHOLD = 0.6
 
 
-@app.post("/analyze", dependencies=[Depends(require_api_key)])
+@app.post("/analyze", dependencies=[Depends(require_auth)])
 def analyze(file: UploadFile = File(...)) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 

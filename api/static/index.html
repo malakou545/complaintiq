@@ -4,83 +4,232 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ComplaintIQ — Analyse de réclamations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#0b1020; --card:#131a2e; --card2:#0f1526; --border:#24304f;
-    --text:#e6ebf7; --muted:#8b97b8; --accent:#6366f1; --accent2:#22d3ee;
-    --high:#ef4444; --medium:#f59e0b; --low:#22c55e; --radius:14px;
+    --bg:#070b16; --card:rgba(255,255,255,.045); --card2:rgba(255,255,255,.03);
+    --border:rgba(255,255,255,.09); --border-strong:rgba(255,255,255,.16);
+    --text:#eef2ff; --muted:#8b96b8;
+    --accent:#6366f1; --accent2:#22d3ee; --accent3:#a855f7;
+    --high:#f87171; --medium:#fbbf24; --low:#34d399;
+    --radius:18px;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
-  .wrap{max-width:1200px;margin:0 auto;padding:24px}
-  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:20px}
-  .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
-  h1{font-size:22px;font-weight:700}
-  .sub{color:var(--muted);font-size:13px}
-  .badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .badge{font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--muted);display:flex;align-items:center;gap:6px}
-  .dot{width:8px;height:8px;border-radius:50%;background:var(--low)}
-  .dot.off{background:var(--high)}
-  .keybox{display:flex;gap:8px;align-items:center}
-  .keybox input{width:170px}
-  nav{display:flex;gap:6px;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:0}
-  nav button{background:transparent;border:none;color:var(--muted);padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;border-radius:0}
-  nav button.active{color:var(--text);border-bottom-color:var(--accent)}
-  nav button:hover{color:var(--text)}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:'Inter',system-ui,-apple-system,sans-serif;
+    background:var(--bg);color:var(--text);min-height:100vh;
+    overflow-x:hidden;
+  }
+  ::selection{background:rgba(99,102,241,.4)}
+
+  /* ---------- fond animé ---------- */
+  .bg{position:fixed;inset:0;z-index:-2;
+    background:
+      radial-gradient(ellipse 80% 60% at 15% -10%, rgba(99,102,241,.22), transparent 60%),
+      radial-gradient(ellipse 70% 55% at 90% 10%, rgba(34,211,238,.14), transparent 60%),
+      radial-gradient(ellipse 60% 50% at 50% 110%, rgba(168,85,247,.14), transparent 60%),
+      var(--bg);}
+  .blob{position:fixed;border-radius:50%;filter:blur(90px);opacity:.5;z-index:-1;pointer-events:none}
+  .blob.b1{width:480px;height:480px;background:#4338ca;top:-140px;left:-120px;animation:drift1 22s ease-in-out infinite alternate}
+  .blob.b2{width:420px;height:420px;background:#0e7490;bottom:-120px;right:-100px;animation:drift2 26s ease-in-out infinite alternate}
+  .blob.b3{width:300px;height:300px;background:#7e22ce;top:40%;left:55%;animation:drift3 30s ease-in-out infinite alternate}
+  @keyframes drift1{to{transform:translate(90px,60px) scale(1.15)}}
+  @keyframes drift2{to{transform:translate(-80px,-70px) scale(1.1)}}
+  @keyframes drift3{to{transform:translate(-120px,50px) scale(.9)}}
+  .grid-overlay{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+    background-size:44px 44px;
+    mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 100%)}
+
+  .wrap{max-width:1240px;margin:0 auto;padding:28px 24px 40px}
+
+  /* ---------- header ---------- */
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:22px;
+    animation:fadeDown .6s ease both}
+  @keyframes fadeDown{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{width:48px;height:48px;border-radius:14px;position:relative;
+    background:linear-gradient(135deg,var(--accent),var(--accent3) 55%,var(--accent2));
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;
+    box-shadow:0 8px 24px rgba(99,102,241,.4),inset 0 1px 0 rgba(255,255,255,.3);
+    animation:logoPulse 4s ease-in-out infinite}
+  @keyframes logoPulse{0%,100%{box-shadow:0 8px 24px rgba(99,102,241,.4),inset 0 1px 0 rgba(255,255,255,.3)}50%{box-shadow:0 8px 34px rgba(34,211,238,.5),inset 0 1px 0 rgba(255,255,255,.3)}}
+  h1{font-family:'Sora',sans-serif;font-size:24px;font-weight:800;letter-spacing:-.02em;
+    background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .badges{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .badge{font-size:12px;padding:6px 14px;border-radius:999px;border:1px solid var(--border);
+    background:var(--card);backdrop-filter:blur(12px);color:var(--muted);
+    display:flex;align-items:center;gap:7px;transition:.25s}
+  .badge:hover{border-color:var(--border-strong);color:var(--text)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--low);box-shadow:0 0 8px var(--low);transition:.3s}
+  .dot.off{background:var(--high);box-shadow:0 0 8px var(--high)}
+  .userbox{display:flex;gap:8px;align-items:center}
+  .avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:14px;color:#fff;
+    background:linear-gradient(135deg,var(--accent),var(--accent3));
+    box-shadow:0 4px 14px rgba(99,102,241,.4)}
+  .uname{font-size:13px;font-weight:600}
+
+  /* ---------- navigation ---------- */
+  nav{display:flex;gap:8px;margin-bottom:24px;animation:fadeUp .6s .1s ease both}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  nav button{background:var(--card);backdrop-filter:blur(12px);border:1px solid var(--border);
+    color:var(--muted);padding:11px 22px;font-size:14px;font-weight:600;cursor:pointer;
+    border-radius:12px;display:flex;align-items:center;gap:8px;transition:.25s;position:relative;overflow:hidden}
+  nav button svg{width:16px;height:16px;flex:none}
+  nav button:hover{color:var(--text);border-color:var(--border-strong);transform:translateY(-2px)}
+  nav button.active{color:#fff;border-color:transparent;
+    background:linear-gradient(135deg,var(--accent),#4f46e5);
+    box-shadow:0 6px 20px rgba(99,102,241,.35)}
+
+  /* ---------- cards ---------- */
   .grid{display:grid;grid-template-columns:1fr;gap:20px}
   @media(min-width:960px){.grid{grid-template-columns:5fr 7fr}}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px}
-  .card h2{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-  textarea{width:100%;min-height:160px;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:12px;font-family:inherit;font-size:14px;line-height:1.6;resize:vertical}
-  textarea:focus,input:focus{outline:none;border-color:var(--accent)}
-  .row{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
-  input[type=password],input[type=text],input[type=file]{background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:9px 12px;font-size:13px}
+  .card{background:var(--card);backdrop-filter:blur(16px);border:1px solid var(--border);
+    border-radius:var(--radius);padding:24px;margin-bottom:20px;
+    box-shadow:0 10px 40px rgba(0,0,0,.25);
+    animation:fadeUp .6s ease both;transition:border-color .3s,transform .3s}
+  .card:hover{border-color:var(--border-strong)}
+  .card h2{font-family:'Sora',sans-serif;font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:9px;
+    color:var(--text);letter-spacing:-.01em}
+  .card h2 svg{width:17px;height:17px;color:var(--accent2)}
+  .section-title{font-family:'Sora',sans-serif;font-size:17px;font-weight:700;margin:26px 0 14px;
+    display:flex;align-items:center;gap:10px;animation:fadeUp .5s ease both}
+  .section-title svg{width:19px;height:19px;color:var(--accent)}
+
+  textarea{width:100%;min-height:180px;background:rgba(7,11,22,.6);border:1px solid var(--border);
+    border-radius:12px;color:var(--text);padding:14px;font-family:inherit;font-size:14px;line-height:1.65;resize:vertical;
+    transition:border-color .25s,box-shadow .25s}
+  textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.18)}
+  textarea::placeholder{color:#5b6785}
+  .row{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+  input[type=password],input[type=text],input[type=file]{background:rgba(7,11,22,.6);border:1px solid var(--border);
+    border-radius:12px;color:var(--text);padding:10px 13px;font-size:13px;transition:.25s;font-family:inherit}
+  input[type=password]:focus,input[type=text]:focus,input[type=file]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.18)}
   input[type=file]{padding:8px;cursor:pointer}
-  button{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;border:none;border-radius:10px;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s}
-  button:hover{filter:brightness(1.15);transform:translateY(-1px)}
-  button.ghost{background:transparent;border:1px solid var(--border);color:var(--muted);font-weight:500}
-  button.ghost:hover{color:var(--text);border-color:var(--accent)}
-  button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  input[type=file]::file-selector-button{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;border:none;
+    border-radius:8px;padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer;margin-right:10px}
+
+  button{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;border:none;border-radius:12px;
+    padding:11px 22px;font-size:14px;font-weight:600;cursor:pointer;transition:.2s;font-family:inherit;
+    box-shadow:0 6px 18px rgba(99,102,241,.3)}
+  button:hover{filter:brightness(1.15);transform:translateY(-2px);box-shadow:0 10px 26px rgba(99,102,241,.45)}
+  button:active{transform:translateY(0) scale(.98)}
+  button.ghost{background:var(--card);border:1px solid var(--border);color:var(--muted);font-weight:500;box-shadow:none;backdrop-filter:blur(12px)}
+  button.ghost:hover{color:var(--text);border-color:var(--accent);box-shadow:0 6px 18px rgba(99,102,241,.2)}
+  button:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
   .hint{font-size:12px;color:var(--muted)}
+
+  /* ---------- tables ---------- */
   table{width:100%;border-collapse:collapse;font-size:13px}
-  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
-  td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+  thead th{position:sticky;top:0;background:rgba(13,18,36,.95);backdrop-filter:blur(8px);z-index:2}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.06em;
+    padding:10px 12px;border-bottom:1px solid var(--border-strong);white-space:nowrap}
+  td{padding:11px 12px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+  tbody tr{transition:background .2s;animation:rowIn .4s ease both}
+  tbody tr:nth-child(2){animation-delay:.03s}tbody tr:nth-child(3){animation-delay:.06s}
+  tbody tr:nth-child(4){animation-delay:.09s}tbody tr:nth-child(5){animation-delay:.12s}
+  tbody tr:nth-child(n+6){animation-delay:.15s}
+  @keyframes rowIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+  tbody tr:hover{background:rgba(99,102,241,.07)}
   tr:last-child td{border-bottom:none}
-  .txt{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1e293b;color:#cbd5e1;white-space:nowrap}
-  .urg{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
-  .urg.high{background:rgba(239,68,68,.15);color:var(--high)}
-  .urg.medium{background:rgba(245,158,11,.15);color:var(--medium)}
-  .urg.low{background:rgba(34,197,94,.15);color:var(--low)}
-  .bar{width:80px;height:6px;background:#1e293b;border-radius:99px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}
-  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:99px}
+  .txt{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{display:inline-block;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:600;
+    background:rgba(99,102,241,.15);color:#a5b4fc;border:1px solid rgba(99,102,241,.25);white-space:nowrap}
+  .urg{display:inline-block;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+  .urg.high{background:rgba(248,113,113,.14);color:var(--high);border:1px solid rgba(248,113,113,.3)}
+  .urg.medium{background:rgba(251,191,36,.13);color:var(--medium);border:1px solid rgba(251,191,36,.3)}
+  .urg.low{background:rgba(52,211,153,.13);color:var(--low);border:1px solid rgba(52,211,153,.3)}
+  .bar{width:80px;height:7px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;
+    display:inline-block;vertical-align:middle;margin-right:7px;box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
+  .bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent2),var(--accent));
+    animation:barGrow .8s cubic-bezier(.2,.8,.3,1) both;transform-origin:left}
+  @keyframes barGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
   .bar.prio>i{background:linear-gradient(90deg,#f59e0b,var(--high))}
-  .empty{color:var(--muted);text-align:center;padding:30px;font-size:14px}
-  .err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px;display:none}
-  .ok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);color:#86efac;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px;display:none}
-  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:r .7s linear infinite;vertical-align:-2px;margin-right:8px}
-  @keyframes r{to{transform:rotate(360deg)}}
-  .conf{font-size:12px;color:var(--muted)}
-  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
-  .stat{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:13px}
-  .stat b{display:block;font-size:20px;color:var(--accent2)}
-  .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
-  .theme{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:16px}
-  .theme h3{font-size:14px;margin-bottom:6px}
-  .theme .kw{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-  .theme .kw span{font-size:11px;background:#1e293b;color:#94a3b8;padding:2px 8px;border-radius:99px}
-  .theme .ex{font-size:12px;color:var(--muted);border-left:2px solid var(--border);padding-left:10px;margin:8px 0;line-height:1.5}
-  .prio-row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin-top:8px}
+  .conf{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* ---------- stats & thèmes ---------- */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:22px}
+  .stat{background:var(--card);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:14px;
+    padding:16px 18px;position:relative;overflow:hidden;transition:.3s;animation:fadeUp .5s ease both}
+  .stat:hover{transform:translateY(-3px);border-color:var(--border-strong)}
+  .stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));opacity:.7}
+  .stat b{display:block;font-family:'Sora',sans-serif;font-size:26px;font-weight:800;
+    background:linear-gradient(90deg,var(--accent2),#a5b4fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .stat span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+  .theme{background:var(--card);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:16px;
+    padding:20px;transition:.3s;animation:fadeUp .5s ease both;position:relative;overflow:hidden}
+  .theme::before{content:'';position:absolute;top:0;left:0;bottom:0;width:3px;
+    background:linear-gradient(180deg,var(--accent),var(--accent2));opacity:0;transition:.3s}
+  .theme:hover{transform:translateY(-4px);border-color:var(--border-strong);box-shadow:0 14px 34px rgba(0,0,0,.3)}
+  .theme:hover::before{opacity:1}
+  .theme h3{font-family:'Sora',sans-serif;font-size:15px;margin-bottom:8px;font-weight:700}
+  .theme .kw{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .theme .kw span{font-size:11px;background:rgba(255,255,255,.06);color:#a5b4fc;padding:3px 10px;
+    border-radius:99px;border:1px solid rgba(99,102,241,.2);transition:.2s}
+  .theme .kw span:hover{background:rgba(99,102,241,.2)}
+  .theme .ex{font-size:12px;color:var(--muted);border-left:2px solid var(--border-strong);padding-left:12px;
+    margin:10px 0;line-height:1.55;font-style:italic}
+  .prio-row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin-top:10px}
   .review{color:var(--medium);font-size:11px;font-weight:700}
-  .filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-  .filters select,.filters input{background:var(--card2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:7px 10px;font-size:13px}
-  footer{margin-top:28px;text-align:center;color:var(--muted);font-size:12px}
+
+  /* ---------- filtres / messages / divers ---------- */
+  .filters{display:flex;gap:9px;margin-bottom:16px;flex-wrap:wrap}
+  .filters select,.filters input{background:rgba(7,11,22,.6);border:1px solid var(--border);border-radius:10px;
+    color:var(--text);padding:9px 12px;font-size:13px;transition:.25s;font-family:inherit}
+  .filters select:focus,.filters input:focus{outline:none;border-color:var(--accent)}
+  .filters select option{background:#131a2e}
+  .empty{color:var(--muted);text-align:center;padding:36px;font-size:14px}
+  .err,.ok{border-radius:14px;padding:14px 18px;font-size:13px;margin-bottom:18px;display:none;
+    animation:toastIn .35s cubic-bezier(.2,.9,.3,1.2) both;backdrop-filter:blur(10px)}
+  @keyframes toastIn{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+  .err{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.4);color:#fca5a5}
+  .ok{background:rgba(52,211,153,.09);border:1px solid rgba(52,211,153,.35);color:#6ee7b7}
+  .spin{display:inline-block;width:15px;height:15px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;
+    border-radius:50%;animation:r .7s linear infinite;vertical-align:-2px;margin-right:9px}
+  @keyframes r{to{transform:rotate(360deg)}}
+  footer{margin-top:34px;text-align:center;color:var(--muted);font-size:12px;animation:fadeUp .6s 1s ease both}
   .hidden{display:none!important}
-  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+
+  /* ---------- login ---------- */
+  .login-overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+    background:rgba(7,11,22,.75);backdrop-filter:blur(14px);padding:20px}
+  .login-card{background:rgba(19,26,46,.85);backdrop-filter:blur(24px);border:1px solid var(--border-strong);
+    border-radius:22px;padding:38px 34px;width:380px;max-width:100%;
+    box-shadow:0 30px 80px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.03) inset;
+    animation:loginIn .5s cubic-bezier(.2,.9,.3,1.15) both;position:relative;overflow:hidden}
+  .login-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent3));}
+  @keyframes loginIn{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+  .login-card .logo-mini{width:54px;height:54px;border-radius:16px;margin:0 auto 16px;
+    background:linear-gradient(135deg,var(--accent),var(--accent3) 55%,var(--accent2));
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;color:#fff;
+    box-shadow:0 10px 28px rgba(99,102,241,.45);animation:logoPulse 4s ease-in-out infinite}
+  .login-card h2{font-family:'Sora',sans-serif;font-size:21px;text-align:center;margin-bottom:4px}
+  .login-card .sub{margin-bottom:22px;text-align:center}
+  .login-card input{width:100%;margin-bottom:13px;padding:13px 15px;border-radius:12px}
+  .login-card button{width:100%;padding:13px;font-size:15px}
+  .login-card .switch{margin-top:18px;text-align:center}
+  .login-card .switch a{color:var(--accent2);cursor:pointer;font-size:13px;font-weight:600;transition:.2s}
+  .login-card .switch a:hover{color:#67e8f9;text-decoration:underline}
+
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:99px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22)}
 </style>
 </head>
 <body>
+<div class="bg"></div>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="grid-overlay"></div>
+
 <div class="wrap">
   <header>
     <div class="brand">
@@ -93,7 +242,11 @@
     <div class="badges">
       <span class="badge"><span class="dot off" id="apiDot"></span><span id="apiState">connexion…</span></span>
       <span class="badge" id="modelBadge">modèle : …</span>
-      <span class="keybox"><input type="password" id="apiKey" placeholder="Clé API"></span>
+      <span class="badge" id="userBadge" style="display:none;gap:8px">
+        <span class="avatar" id="userAvatar">?</span>
+        <span class="uname" id="userName"></span>
+        <button class="ghost" id="btnLogout" style="padding:5px 12px;font-size:12px">Déconnexion</button>
+      </span>
     </div>
   </header>
 
@@ -101,41 +254,53 @@
   <div class="ok" id="okMsg"></div>
 
   <nav>
-    <button class="active" data-tab="analyze">Analyse fichier</button>
-    <button data-tab="quick">Prédictions rapides</button>
-    <button data-tab="history">Historique</button>
+    <button class="active" data-tab="analyze">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/></svg>
+      Analyse fichier</button>
+    <button data-tab="quick">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      Prédictions rapides</button>
+    <button data-tab="history">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      Historique</button>
   </nav>
 
   <!-- ============ ONGLET : ANALYSE FICHIER ============ -->
   <section id="tab-analyze">
     <div class="card">
-      <h2>Importer des réclamations</h2>
+      <h2>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+        Importer des réclamations</h2>
       <div class="hint">Formats acceptés : CSV, XLSX, JSON — colonnes attendues : texte (Consumer complaint narrative), produit, date ; optionnel : Issue, Company.</div>
       <div class="row">
         <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json">
         <button id="btnAnalyze">Lancer l'analyse complète</button>
         <button class="ghost" id="btnSampleFile">Utiliser l'exemple CSV</button>
       </div>
-      <div class="hint" id="fileHint" style="margin-top:8px"></div>
+      <div class="hint" id="fileHint" style="margin-top:10px"></div>
     </div>
 
     <div id="analysisOut" class="hidden">
       <div class="stats" id="stats"></div>
 
-      <div class="section" style="margin-bottom:12px;font-size:16px;font-weight:700">Thèmes prioritaires</div>
+      <div class="section-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+        Thèmes prioritaires</div>
       <div class="themes" id="themes"></div>
 
-      <div class="section" style="margin:22px 0 12px;font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:center">
-        Toutes les réclamations
-        <button class="ghost" id="btnExportCsv" style="padding:6px 14px;font-size:12px">Exporter CSV</button>
+      <div class="section-title" style="justify-content:space-between">
+        <span style="display:flex;align-items:center;gap:10px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          Toutes les réclamations</span>
+        <button class="ghost" id="btnExportCsv" style="padding:7px 16px;font-size:12px">Exporter CSV</button>
       </div>
       <div class="filters">
-        <input type="text" id="fltText" placeholder="Filtrer par texte…" style="flex:1;min-width:180px">
+        <input type="text" id="fltText" placeholder="Filtrer par texte…" style="flex:1;min-width:190px">
         <select id="fltCat"><option value="">Toutes catégories</option></select>
         <select id="fltUrg"><option value="">Toutes urgences</option><option value="high">Haute</option><option value="medium">Moyenne</option><option value="low">Basse</option></select>
-        <label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="fltReview"> À relire</label>
+        <label class="hint" style="display:flex;align-items:center;gap:7px;padding:0 6px"><input type="checkbox" id="fltReview" style="accent-color:var(--accent)"> À relire</label>
       </div>
-      <div class="card" style="padding:8px;overflow-x:auto"><div id="rowsTable"></div></div>
+      <div class="card" style="padding:10px;overflow-x:auto"><div id="rowsTable"></div></div>
     </div>
   </section>
 
@@ -143,7 +308,9 @@
   <section id="tab-quick" class="hidden">
     <div class="grid">
       <div class="card">
-        <h2>Prédiction unitaire / batch</h2>
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          Prédiction unitaire / batch</h2>
         <textarea id="input" placeholder="Une réclamation par ligne…"></textarea>
         <div class="row">
           <button class="ghost" id="btnSample">Exemple</button>
@@ -152,7 +319,9 @@
         </div>
       </div>
       <div class="card">
-        <h2>Résultats</h2>
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+          Résultats</h2>
         <div id="results"><div class="empty">Les prédictions apparaîtront ici.</div></div>
       </div>
     </div>
@@ -161,8 +330,10 @@
   <!-- ============ ONGLET : HISTORIQUE ============ -->
   <section id="tab-history" class="hidden">
     <div class="card">
-      <h2>Historique des prédictions</h2>
-      <div class="row" style="margin-top:0;margin-bottom:14px"><button class="ghost" id="btnRefresh" style="padding:6px 14px;font-size:12px">Actualiser</button></div>
+      <h2>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+        Historique des prédictions</h2>
+      <div class="row" style="margin-top:0;margin-bottom:14px"><button class="ghost" id="btnRefresh" style="padding:7px 16px;font-size:12px">Actualiser</button></div>
       <div id="history"><div class="empty">Chargement…</div></div>
     </div>
   </section>
@@ -170,21 +341,86 @@
   <footer>ComplaintIQ · FastAPI · Prédictions persistées en SQLite avec version du modèle</footer>
 </div>
 
+<div class="login-overlay hidden" id="loginOverlay">
+  <div class="login-card">
+    <div class="logo-mini">C</div>
+    <h2 id="loginTitle">Connexion</h2>
+    <div class="sub" id="loginSub">Accès au dashboard ComplaintIQ</div>
+    <div class="err" id="loginErr" style="display:none"></div>
+    <input type="text" id="loginUser" placeholder="Nom d'utilisateur" autocomplete="username">
+    <input type="password" id="loginPass" placeholder="Mot de passe" autocomplete="current-password">
+    <button id="btnLogin">Se connecter</button>
+    <div class="switch"><a id="loginSwitch">Pas de compte ? S'inscrire</a></div>
+  </div>
+</div>
+
 <script>
 const $ = s => document.querySelector(s);
-const state = { apiKey: localStorage.getItem('ciq_api_key') || 'changeme', lastAnalysis: null };
-$('#apiKey').value = state.apiKey;
-$('#apiKey').addEventListener('input', e => { state.apiKey = e.target.value; localStorage.setItem('ciq_api_key', state.apiKey); });
+const state = { token: localStorage.getItem('ciq_token') || '', username: localStorage.getItem('ciq_user') || '', mode: 'login', lastAnalysis: null, rows: [] };
+
+/* ---------- auth ---------- */
+function showLogin(){
+  $('#loginOverlay').classList.remove('hidden');
+  $('#userBadge').style.display='none';
+}
+function hideLogin(){
+  $('#loginOverlay').classList.add('hidden');
+  $('#userBadge').style.display='flex';
+  $('#userName').textContent = state.username || 'utilisateur';
+  $('#userAvatar').textContent = (state.username||'?').trim().charAt(0).toUpperCase();
+}
+function loginErr(m){ const e=$('#loginErr'); e.textContent=m; e.style.display='block'; }
+
+$('#loginSwitch').onclick = ()=>{
+  state.mode = state.mode==='login' ? 'register' : 'login';
+  $('#loginTitle').textContent = state.mode==='login' ? 'Connexion' : 'Inscription';
+  $('#loginSub').textContent = state.mode==='login' ? 'Accès au dashboard ComplaintIQ' : 'Crée ton compte (mot de passe ≥ 8 caractères)';
+  $('#btnLogin').textContent = state.mode==='login' ? 'Se connecter' : "S'inscrire";
+  $('#loginSwitch').textContent = state.mode==='login' ? "Pas de compte ? S'inscrire" : 'Déjà un compte ? Se connecter';
+  $('#loginPass').setAttribute('autocomplete', state.mode==='login' ? 'current-password' : 'new-password');
+  $('#loginErr').style.display='none';
+};
+
+async function doLogin(){
+  const username = $('#loginUser').value.trim(), password = $('#loginPass').value;
+  if(!username || !password){ loginErr('Nom d\'utilisateur et mot de passe requis.'); return; }
+  const btn=$('#btnLogin'); btn.disabled=true;
+  try{
+    const r = await fetch(state.mode==='login' ? '/auth/login' : '/auth/register', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username, password})});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.detail || `Erreur ${r.status}`);
+    state.token = d.access_token; state.username = d.username;
+    localStorage.setItem('ciq_token', state.token);
+    localStorage.setItem('ciq_user', state.username);
+    hideLogin(); refreshStatus(); loadHistory();
+  }catch(e){ loginErr(e.message); }
+  btn.disabled=false;
+}
+$('#btnLogin').onclick = doLogin;
+$('#loginPass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+$('#loginUser').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+
+$('#btnLogout').onclick = ()=>{
+  state.token=''; state.username='';
+  localStorage.removeItem('ciq_token'); localStorage.removeItem('ciq_user');
+  showLogin();
+};
 
 function showErr(m){ const e=$('#err'); e.textContent=m; e.style.display='block'; $('#okMsg').style.display='none'; }
 function showOk(m){ const e=$('#okMsg'); e.textContent=m; e.style.display='block'; $('#err').style.display='none'; }
 function hideMsgs(){ $('#err').style.display='none'; $('#okMsg').style.display='none'; }
 
 async function api(path, opts={}){
-  const headers = {'X-API-Key': state.apiKey, ...(opts.headers||{})};
+  const headers = {Authorization:`Bearer ${state.token}`, ...(opts.headers||{})};
   if(!(opts.body instanceof FormData)) headers['Content-Type']='application/json';
   const r = await fetch(path, {...opts, headers});
-  if(!r.ok){ const t = await r.text(); let msg=`Erreur ${r.status}`; try{msg=JSON.parse(t).detail||msg}catch{} throw new Error(r.status===401?'Clé API invalide (401)':msg); }
+  if(!r.ok){
+    if(r.status===401){ showLogin(); throw new Error('Session expirée — reconnecte-toi.'); }
+    const t = await r.text(); let msg=`Erreur ${r.status}`; try{msg=JSON.parse(t).detail||msg}catch{}
+    throw new Error(msg);
+  }
   return r.json();
 }
 
@@ -256,15 +492,15 @@ function renderAnalysis(d){
   const high = d.rows.filter(r=>r.urgency==='high').length;
   const review = d.rows.filter(r=>r.needs_review).length;
   $('#stats').innerHTML = `
-    <div class="stat"><b>${d.n_rows}</b>réclamations</div>
-    <div class="stat"><b>${d.themes.length}</b>thèmes</div>
-    <div class="stat"><b>${high}</b>urgence haute</div>
-    <div class="stat"><b>${review}</b>à relire</div>
-    <div class="stat"><b>${esc(d.pipeline)}</b>clustering</div>`;
+    <div class="stat"><b>${d.n_rows}</b><span>réclamations</span></div>
+    <div class="stat"><b>${d.themes.length}</b><span>thèmes</span></div>
+    <div class="stat"><b>${high}</b><span>urgence haute</span></div>
+    <div class="stat"><b>${review}</b><span>à relire</span></div>
+    <div class="stat"><b>${esc(d.pipeline)}</b><span>clustering</span></div>`;
 
   // Thèmes
-  $('#themes').innerHTML = d.themes.map(t=>`
-    <div class="theme">
+  $('#themes').innerHTML = d.themes.map((t,i)=>`
+    <div class="theme" style="animation-delay:${i*0.06}s">
       <h3>${t.topic_id===-1?'Non classé':esc(t.label||('Thème '+t.topic_id))}</h3>
       <div class="kw">${(t.keywords||[]).slice(0,8).map(k=>`<span>${esc(k)}</span>`).join('')}</div>
       <div class="conf">${t.size||0} réclamations · urgence moy. ${(t.mean_urgency_w||0).toFixed(1)} · tendance ×${(t.trend_ratio||1).toFixed(2)}</div>
@@ -364,7 +600,8 @@ async function loadHistory(){
   }catch(e){ el.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
 }
 $('#btnRefresh').onclick = loadHistory;
-refreshStatus(); loadHistory();
+if(state.token) hideLogin(); else showLogin();
+refreshStatus(); if(state.token) loadHistory();
 setInterval(refreshStatus, 30000);
 </script>
 </body>
