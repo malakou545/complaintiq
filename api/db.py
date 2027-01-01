@@ -345,7 +345,7 @@ def training_rows() -> list[dict]:
     with _db() as conn:
         conn.row_factory = sqlite3.Row
         return [dict(r) for r in conn.execute(
-            """SELECT c.anonymized_text AS text,
+            """SELECT c.id AS complaint_id, c.anonymized_text AS text,
                       COALESCE(
                         (SELECT cc.new_category FROM category_corrections cc
                          WHERE cc.complaint_id = c.id

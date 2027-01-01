@@ -783,8 +783,10 @@ async function api(path, opts={}){
   const r = await fetch(path, {...opts, headers});
   if(!r.ok){
     if(r.status===401){ logout(); throw new Error('Session expirée — reconnecte-toi.'); }
-    const t = await r.text(); let msg=`Erreur ${r.status}`; try{msg=JSON.parse(t).detail||msg}catch{}
-    throw new Error(msg);
+    const t = await r.text(); let msg=`Erreur ${r.status}`;
+    try{const d=JSON.parse(t).detail; msg=(d&&d.detail)||d||msg}catch{}
+    if(typeof msg!=='string') msg=JSON.stringify(msg);
+    const err=new Error(msg); err.status=r.status; throw err;
   }
   return r.json();
 }
@@ -1464,15 +1466,25 @@ async function loadModeles(){
   }catch(e){ out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
-async function setStage(version, stage){
-  const ok = confirm(`Passer la version v${version} en « ${stage} » ?\n\nCette action est journalisée et prend effet immédiatement.`);
-  if(!ok) return;
+async function setStage(version, stage, force=false){
+  if(!force){
+    const ok = confirm(`Passer la version v${version} en « ${stage} » ?\n\nCette action est journalisée et prend effet immédiatement.`);
+    if(!ok) return;
+  }
   try{
-    await api('/models/versions/stage',{method:'POST',
-      body:JSON.stringify({version, stage, confirm:true})});
+    const out = await api('/models/versions/stage',{method:'POST',
+      body:JSON.stringify({version, stage, confirm:true, force})});
     showOk(`v${version} → ${stage}`);
+    if(out.warnings&&out.warnings.length) showErr('Attention : '+out.warnings.join(' ; '));
     loadModeles();
-  }catch(e){ showErr(e.message); }
+  }catch(e){
+    if(e.status===409 && !force){
+      const go = confirm(`${e.message}\n\nForcer la promotion quand même ?`);
+      if(go) return setStage(version, stage, true);
+      return;
+    }
+    showErr(e.message);
+  }
 }
 window.setStage = setStage;
 

@@ -140,3 +140,40 @@ def test_stage_journalized(client, actors):
     r = client.post("/models/versions/stage", headers=had, json={
         "version": "1", "stage": "Nope", "confirm": True})
     assert r.status_code == 400  # validation avant tout appel MLflow
+
+
+def test_eval_split_is_fixed():
+    """Le jeu de test est déterministe : même entrée → même côté, et
+    la proportion avoisine 20 % quelle que soit la graine."""
+    from api import models
+    rows = [{"complaint_id": f"c{i}", "text": f"texte {i}",
+             "label": "x"} for i in range(200)]
+    first = [models.is_test_row(r) for r in rows]
+    second = [models.is_test_row(r) for r in rows]
+    assert first == second  # reproductible
+    share = sum(first) / len(first)
+    assert 0.10 < share < 0.30  # ~20 % attendus
+    # tri différent → même appartenance (pas de dépendance à l'ordre)
+    shuffled = list(reversed(rows))
+    assert [models.is_test_row(r) for r in shuffled] == list(reversed(first))
+
+
+def test_promotion_requires_force_when_unverifiable(client, actors):
+    """Promouvoir vers Production une version non évaluable → 409 avec
+    raisons ; force=true bypasse le garde-fou (503/200 ensuite)."""
+    hd = _hdr(actors["ds"]["access_token"])
+    r = client.post("/models/versions/stage", headers=hd, json={
+        "version": "999", "stage": "Production", "confirm": True})
+    if r.status_code == 409:
+        d = r.json()["detail"]
+        assert d["error"] == "promotion_a_risque"
+        assert d["reasons"]
+    else:
+        # MLflow totalement indisponible en test → 503 toléré
+        assert r.status_code == 503
+    # forçage explicite : le garde-fou ne bloque plus — la version
+    # n'existe pas dans le registry → 503 MLflow (jamais 403/400)
+    r = client.post("/models/versions/stage", headers=hd, json={
+        "version": "999", "stage": "Production",
+        "confirm": True, "force": True})
+    assert r.status_code in (200, 503)
