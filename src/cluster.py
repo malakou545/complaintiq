@@ -5,10 +5,13 @@ Regroupe les réclamations en thèmes et extrait des exemples représentatifs.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 SEED = 42
 EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
@@ -87,6 +90,7 @@ class TopicClusterer:
             self.topics_ = self._topics_from_bertopic(texts, df, n_examples, probs)
         except Exception:
             # Repli : KMeans sur embeddings sentence-transformers.
+            log.exception("BERTopic indisponible, repli KMeans")
             self.topics_ = self._fallback_cluster(texts, df, n_examples)
         return self.topics_
 

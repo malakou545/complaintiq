@@ -13,27 +13,31 @@ Persistance : SQLite (prédictions + version du modèle utilisée).
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Annotated
 
 import joblib
-import pandas as pd
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
+from pydantic import BaseModel, Field
 
 from api import auth
+from api import db as store
 
 SEED = 42
 DB_PATH = Path(os.getenv("PREDICTIONS_DB", "data/processed/predictions.db"))
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "models"))
 MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "complaintiq-classifier")
 API_KEY = os.getenv("PREDICTION_API_KEY", "")
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- store SQLite
 
@@ -120,8 +124,8 @@ def _load_from_mlflow() -> bool:
         holder.version = f"mlflow-v{mv.version}"
         holder.source = "mlflow-registry"
         return True
-    except Exception as exc:
-        print(f"[warn] chargement registry impossible : {exc}")
+    except Exception:
+        log.exception("chargement registry impossible")
         return False
 
 
@@ -146,6 +150,7 @@ def load_model() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     auth.bootstrap_admin()
+    store.init_db()
     load_model()
     yield
 
@@ -161,21 +166,67 @@ def require_auth(
     authorization: str = Header(default=""),
     x_api_key: str = Header(default=""),
 ) -> str:
-    """Accepte un JWT Bearer (utilisateurs) ou la clé API (accès machine)."""
-    if authorization.startswith("Bearer "):
-        username = auth.decode_token(authorization[7:].strip())
-        if username:
-            return username
-        raise HTTPException(401, "Token JWT invalide ou expiré")
-    if API_KEY and x_api_key == API_KEY:
-        return "api-key"
-    raise HTTPException(401, "Authentification requise "
-                             "(Bearer JWT ou X-API-Key)")
+    """Authentification requise (tout rôle actif) — retourne le username."""
+    user = require_role()(authorization=authorization, x_api_key=x_api_key)
+    return user["username"]
 
 
 class CredentialsIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
+    role: str = Field(default="client", max_length=16)
+
+
+def _public_user(user: dict) -> dict:
+    return {"id": user["id"], "username": user["username"],
+            "role": user["role"], "status": user["status"],
+            "created_at": user["created_at"]}
+
+
+def current_user(
+    authorization: str = Header(default=""),
+) -> dict:
+    """Utilisateur authentifié quel que soit son statut (login, /auth/me)."""
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Authentification requise")
+    username = auth.decode_token(authorization[7:].strip())
+    if not username:
+        raise HTTPException(401, "Token JWT invalide ou expiré")
+    user = auth.get_user(username)
+    if not user:
+        raise HTTPException(401, "Compte introuvable")
+    return user
+
+
+def require_role(*roles: str):
+    """Dépendance : JWT Bearer → utilisateur frais depuis la base.
+
+    - X-API-Key valide = accès machine, traité comme admin (scripts).
+    - Compte pending/suspended → 403.
+    - Rôle hors ``roles`` → 403.
+    """
+    def dep(authorization: str = Header(default=""),
+            x_api_key: str = Header(default="")) -> dict:
+        if authorization.startswith("Bearer "):
+            username = auth.decode_token(authorization[7:].strip())
+            if not username:
+                raise HTTPException(401, "Token JWT invalide ou expiré")
+            user = auth.get_user(username)
+            if not user:
+                raise HTTPException(401, "Compte introuvable")
+        elif API_KEY and x_api_key == API_KEY:
+            return {"id": "api-key", "username": "api-key",
+                    "role": "admin", "status": "active"}
+        else:
+            raise HTTPException(401, "Authentification requise "
+                                     "(Bearer JWT ou X-API-Key)")
+        if user["status"] != "active":
+            raise HTTPException(403, "Compte en attente de validation "
+                                     "ou suspendu")
+        if roles and user["role"] not in roles:
+            raise HTTPException(403, "Droits insuffisants pour cette ressource")
+        return user
+    return dep
 
 
 # ------------------------------------------------------------------- schemas
@@ -225,10 +276,12 @@ def model_info() -> dict:
 @app.post("/auth/register")
 def register(creds: CredentialsIn) -> dict:
     try:
-        user = auth.create_user(creds.username, creds.password)
+        user = auth.create_user(creds.username, creds.password, creds.role)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return {"username": user["username"],
+    auth.audit(None, "user.register", user["username"], f"role={user['role']}")
+    return {"username": user["username"], "role": user["role"],
+            "status": user["status"],
             "access_token": auth.create_token(user["username"]),
             "token_type": "bearer"}
 
@@ -238,14 +291,73 @@ def login(creds: CredentialsIn) -> dict:
     user = auth.authenticate(creds.username, creds.password)
     if not user:
         raise HTTPException(401, "Identifiants invalides")
-    return {"username": user["username"],
+    return {"username": user["username"], "role": user["role"],
+            "status": user["status"],
             "access_token": auth.create_token(user["username"]),
             "token_type": "bearer"}
 
 
 @app.get("/auth/me")
-def me(username: str = Depends(require_auth)) -> dict:
-    return {"username": username}
+def me(user: Annotated[dict, Depends(current_user)]) -> dict:
+    return _public_user(user)
+
+
+class PasswordIn(BaseModel):
+    old_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
+
+
+@app.post("/auth/password")
+def change_password(body: PasswordIn,
+                    user: Annotated[dict, Depends(current_user)]) -> dict:
+    try:
+        auth.change_password(user["username"], body.old_password,
+                             body.new_password)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"message": "Mot de passe modifié"}
+
+
+# ------------------------------------------------------------- admin routes
+
+@app.get("/admin/users", dependencies=[Depends(require_role("admin"))])
+def admin_users() -> dict:
+    return {"users": auth.list_users()}
+
+
+class StatusIn(BaseModel):
+    status: str = Field(min_length=1, max_length=16)
+
+
+class RoleIn(BaseModel):
+    role: str = Field(min_length=1, max_length=16)
+
+
+@app.post("/admin/users/{user_id}/status")
+def admin_set_status(user_id: str, body: StatusIn,
+                     actor: Annotated[dict, Depends(require_role("admin"))]
+                     ) -> dict:
+    try:
+        user = auth.set_user_status(actor, user_id, body.status)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _public_user(user)
+
+
+@app.post("/admin/users/{user_id}/role")
+def admin_set_role(user_id: str, body: RoleIn,
+                   actor: Annotated[dict, Depends(require_role("admin"))]
+                   ) -> dict:
+    try:
+        user = auth.set_user_role(actor, user_id, body.role)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _public_user(user)
+
+
+@app.get("/admin/audit", dependencies=[Depends(require_role("admin"))])
+def admin_audit(limit: int = 200) -> dict:
+    return {"events": auth.list_audit(limit)}
 
 
 @app.get("/predictions", dependencies=[Depends(require_auth)])
@@ -294,7 +406,7 @@ CONFIDENCE_THRESHOLD = 0.6
 
 
 @app.post("/analyze", dependencies=[Depends(require_auth)])
-def analyze(file: UploadFile = File(...)) -> dict:
+def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 
     Étapes : chargement (alias colonnes) → anonymisation PII → catégorisation
@@ -336,6 +448,7 @@ def analyze(file: UploadFile = File(...)) -> dict:
             except Exception:
                 # Une seule classe ou données insuffisantes : pas de
                 # catégorisation, le reste du pipeline continue.
+                log.exception("catégorisation impossible, ignorée")
                 df["pred_category"] = None
                 df["category_confidence"] = None
                 df["needs_review"] = False
@@ -370,7 +483,8 @@ def analyze(file: UploadFile = File(...)) -> dict:
             prio = compute_theme_priorities(
                 df, topic_col="topic_id", urgency_col="urgency", date_col="date")
             prio_rows = prio.to_dict(orient="records")
-        except Exception as exc:
+        except Exception:
+            log.exception("clustering thématique impossible, ignoré")
             df["topic_id"] = -1
             df["topic_label"] = "Non classé"
             df["topic_keywords"] = ""

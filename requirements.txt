@@ -32,3 +32,7 @@ prefect>=3.0
 feast>=0.40
 dvc>=3.50
 ruff>=0.5
+# API + auth (requis par les tests et l'API FastAPI)
+PyJWT>=2.8
+bcrypt>=4.1
+python-multipart>=0.0.9

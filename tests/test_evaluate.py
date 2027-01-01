@@ -1,7 +1,6 @@
 import pandas as pd
-import pytest
 
-from src.evaluate import (evaluate_dummy_baseline, split_train_val_test)
+from src.evaluate import evaluate_dummy_baseline, split_train_val_test
 
 
 def _df(n=200):

@@ -1,8 +1,14 @@
 import pandas as pd
 import pytest
+from pandera.errors import SchemaError
 
-from src.schemas import (ProcessedComplaintsSchema, RawComplaintsSchema,
-                         check_schema, validate_processed, validate_raw)
+from src.schemas import (
+    ProcessedComplaintsSchema,
+    RawComplaintsSchema,
+    check_schema,
+    validate_processed,
+    validate_raw,
+)
 
 
 def _raw_df():
@@ -22,7 +28,7 @@ def test_raw_schema_valid():
 
 def test_raw_schema_missing_column():
     bad = _raw_df().drop(columns=["text"])
-    with pytest.raises(Exception):
+    with pytest.raises(SchemaError):
         validate_raw(bad)
 
 
@@ -35,7 +41,7 @@ def test_raw_schema_duplicate_ids():
 
 def test_processed_schema_requires_clean_text():
     df = _raw_df()
-    with pytest.raises(Exception):
+    with pytest.raises(SchemaError):
         validate_processed(df)
 
     df["clean_text"] = df["text"]

@@ -14,8 +14,8 @@ os.environ.setdefault("AUTH_DB", str(Path(tempfile.mkdtemp()) / "test_users.db")
 os.environ.setdefault("JWT_SECRET", "test-secret")
 os.environ.setdefault("PREDICTIONS_DB", str(Path(tempfile.mkdtemp()) / "test_pred.db"))
 
-from api import auth  # noqa: E402
-from api.main import app  # noqa: E402
+from api import auth
+from api.main import app
 
 
 @pytest.fixture(scope="module")

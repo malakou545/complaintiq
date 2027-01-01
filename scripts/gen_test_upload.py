@@ -1,5 +1,7 @@
-import csv, random
+import csv
+import random
 from datetime import date, timedelta
+
 random.seed(42)
 
 complaints = [
@@ -71,7 +73,7 @@ for i, (prod, issue, comp, fr, en, hint) in enumerate(complaints):
         if (i + j) % 5 == 0:
             txt += " Merci de me recontacter sur mon portable 06 98 76 54 32."
         if (i + j) % 7 == 0:
-            txt += " Email: client%d@exemple.fr" % (i + j)
+            txt += f" Email: client{i + j}@exemple.fr"
         rows.append({
             "Date received": (d0 + timedelta(days=random.randint(0, 140))).isoformat(),
             "Product": prod,

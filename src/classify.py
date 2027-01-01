@@ -64,7 +64,7 @@ class BaselineClassifier:
         ])
         self.classes_: np.ndarray | None = None
 
-    def fit(self, texts: list[str] | pd.Series, labels: list[str] | pd.Series) -> "BaselineClassifier":
+    def fit(self, texts: list[str] | pd.Series, labels: list[str] | pd.Series) -> BaselineClassifier:
         self.pipeline.fit(texts, labels)
         self.classes_ = self.pipeline.classes_
         return self
@@ -113,12 +113,15 @@ class TransformerClassifier:
             return False
 
     def fit(self, texts: list[str] | pd.Series, labels: list[str] | pd.Series,
-            eval_split: float = 0.1) -> "TransformerClassifier":
+            eval_split: float = 0.1) -> TransformerClassifier:
         import torch
-        from torch.utils.data import DataLoader, Dataset
-        from transformers import (AutoModelForSequenceClassification,
-                                  AutoTokenizer, get_linear_schedule_with_warmup)
         from torch.optim import AdamW
+        from torch.utils.data import DataLoader, Dataset
+        from transformers import (
+            AutoModelForSequenceClassification,
+            AutoTokenizer,
+            get_linear_schedule_with_warmup,
+        )
 
         texts = list(texts)
         labels = list(labels)
@@ -226,7 +229,7 @@ class TransformerClassifier:
         pd.Series({"label2id": self.label2id, "id2label": self.id2label}).to_json(
             path / "label_map.json")
 
-    def load(self, path: str | Path) -> "TransformerClassifier":
+    def load(self, path: str | Path) -> TransformerClassifier:
         """Charge un modèle fine-tuné sauvegardé par ``save``."""
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -242,8 +245,13 @@ class TransformerClassifier:
 def evaluate_classifier(y_true: list[str], y_pred: list[str],
                         probs: np.ndarray | None = None) -> dict:
     """Métriques de catégorisation : précision, rappel, F1 macro, log-loss."""
-    from sklearn.metrics import (classification_report, confusion_matrix,
-                                 f1_score, precision_score, recall_score)
+    from sklearn.metrics import (
+        classification_report,
+        confusion_matrix,
+        f1_score,
+        precision_score,
+        recall_score,
+    )
 
     metrics = {
         "precision_macro": float(precision_score(y_true, y_pred, average="macro", zero_division=0)),
