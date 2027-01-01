@@ -90,7 +90,7 @@ def test_client_submit_complaint(client, actors):
     assert c["tracking"].startswith("CIQ-")
     assert c["status"] == "new"
     assert c["urgency"] in ("low", "medium", "high")
-    assert c["category"]  # modèle local-demo chargé ou None toléré
+    assert "category" in c  # None si aucun modèle chargé (CI sans models/)
     actors["complaint_id"] = c["id"]
 
 
