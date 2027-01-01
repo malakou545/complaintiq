@@ -677,6 +677,65 @@ def analytics_report_pdf(user: Annotated[dict, Depends(
                  f'attachment; filename="pilotage_{days}j.pdf"'})
 
 
+# ------------------------------------------------------------- data scientist
+
+DS_STAFF = ("ds", "admin")
+
+
+@app.get("/models/versions")
+def model_versions(user: Annotated[dict, Depends(
+                        require_role(*DS_STAFF))]) -> dict:
+    """Versions MLflow + métriques (registry indisponible → available:false)."""
+    from api import models
+    return models.list_versions()
+
+
+@app.get("/models/drift")
+def model_drift(user: Annotated[dict, Depends(
+                    require_role(*DS_STAFF))]) -> dict:
+    """Rapport de dérive récent vs historique (textes anonymisés)."""
+    from api import models
+    return models.drift_report()
+
+
+@app.post("/models/retrain")
+def model_retrain(user: Annotated[dict, Depends(
+                      require_role(*DS_STAFF))]) -> dict:
+    """Réentraînement sur textes anonymisés + corrections → version Staging."""
+    from api import models
+    out = models.retrain()
+    auth.audit(user["id"], "model.retrain", "-",
+               f"version {out.get('version')}" if out.get("available")
+               else out.get("reason", "échec"))
+    return out
+
+
+class StageChangeIn(BaseModel):
+    version: str = Field(min_length=1, max_length=20)
+    stage: str = Field(min_length=1, max_length=20)
+    confirm: bool = False
+
+
+@app.post("/models/versions/stage")
+def model_stage(body: StageChangeIn,
+                user: Annotated[dict, Depends(
+                    require_role(*DS_STAFF))]) -> dict:
+    """Promotion / rollback / archivage — confirmation explicite requise."""
+    if not body.confirm:
+        raise HTTPException(400, "Confirmation requise (confirm=true)")
+    from api import models
+    try:
+        out = models.transition(body.version, body.stage)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        log.exception("transition de version impossible")
+        raise HTTPException(503, f"MLflow indisponible : {exc}") from exc
+    auth.audit(user["id"], "model.stage", body.version,
+               f"→ {body.stage}")
+    return out
+
+
 @app.get("/predictions", dependencies=[Depends(require_auth)])
 def get_predictions(limit: int = 100) -> dict:
     return {"count": len(recent_predictions(limit)),
