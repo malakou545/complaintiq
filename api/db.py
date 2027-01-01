@@ -336,6 +336,25 @@ def anonymized_samples(limit: int = 200) -> list[dict]:
             " ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()]
 
 
+def training_rows() -> list[dict]:
+    """Textes anonymisés + labels effectifs pour le réentraînement.
+
+    Label = correction de catégorie la plus récente si elle existe,
+    sinon la catégorie prédite. Seul ``anonymized_text`` est utilisé.
+    """
+    with _db() as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(
+            """SELECT c.anonymized_text AS text,
+                      COALESCE(
+                        (SELECT cc.new_category FROM category_corrections cc
+                         WHERE cc.complaint_id = c.id
+                         ORDER BY cc.created_at DESC LIMIT 1),
+                        c.category) AS label
+               FROM complaints c
+               WHERE c.anonymized_text IS NOT NULL""").fetchall()]
+
+
 def save_attachment(complaint_id: str, filename: str, content: bytes) -> str:
     """Stocke un fichier joint hors du dossier public. Retourne le chemin."""
     ext = Path(filename).suffix.lower()

@@ -525,14 +525,16 @@
 
   <!-- ============ PAGE : MODÈLES (data scientist) ============ -->
   <section class="page hidden" id="page-modeles">
-    <div class="card">
-      <div class="placeholder">
-        <div class="ph-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
-        <h3>Modèles & dérive</h3>
-        <p>Comparaison des versions MLflow, détection de dérive, réentraînement et promotion — disponible à l'étape 4.</p>
-        <span class="badge-step">Étape 4</span>
+    <div class="row" style="margin:0 0 16px;justify-content:space-between;flex-wrap:wrap">
+      <h2 style="font-family:'Sora';font-size:20px;margin:0">Modèles &amp; dérive</h2>
+      <div class="row" style="margin:0">
+        <button class="ghost mini" id="btnDrift">Rapport de dérive</button>
+        <button class="ghost mini" id="btnRetrain">↻ Réentraîner</button>
+        <button class="ghost mini" id="btnModelsRefresh">Actualiser</button>
       </div>
     </div>
+    <div id="modelsOut"><div class="empty">Chargement…</div></div>
+    <div id="driftBox"></div>
   </section>
 
   <!-- ============ PAGE : UTILISATEURS (admin) ============ -->
@@ -739,6 +741,7 @@ function goPage(key){
   if(key==='reclamations') loadMine();
   if(key==='tickets') loadTickets();
   if(key==='pilotage') loadPilotage();
+  if(key==='modeles') loadModeles();
 }
 
 async function enterApp(){
@@ -1424,6 +1427,101 @@ async function dashPdf(){
 }
 $('#dashDays')?.addEventListener('change', loadPilotage);
 $('#btnDashPdf')?.addEventListener('click', dashPdf);
+
+/* ---------- modèles (data scientist) ---------- */
+function stageBadge(stage){
+  const colors = {Production:'#22c55e',Staging:'#f59e0b',Archived:'#64748b',None:'#94a3b8'};
+  return `<span class="chip" style="background:${colors[stage]||'#64748b'}22;color:${colors[stage]||'#64748b'};border:1px solid ${colors[stage]||'#64748b'}55">${esc(stage)}</span>`;
+}
+
+async function loadModeles(){
+  const out = $('#modelsOut'); if(!out) return;
+  out.innerHTML = '<div class="empty">Chargement…</div>';
+  try{
+    const d = await api('/models/versions');
+    if(!d.available){
+      out.innerHTML = `<div class="empty">Registry MLflow indisponible — démarre le service mlflow ou vérifie MLFLOW_TRACKING_URI.</div>`;
+      return;
+    }
+    const versions = d.versions || [];
+    out.innerHTML = versions.length ? `<div class="tablewrap"><table>
+      <tr><th>Version</th><th>Stage</th><th>F1 macro</th><th>Précision</th><th>Rappel</th><th>Run</th><th>Actions</th></tr>
+      ${versions.map(v=>{
+        const m = v.metrics||{};
+        const b = m._baseline||{};
+        return `<tr>
+          <td><b>v${esc(v.version)}</b></td>
+          <td>${stageBadge(v.stage)}</td>
+          <td>${m.f1_macro!=null?m.f1_macro.toFixed(3):'—'}${b.f1_macro!=null?` <span class="conf">(base ${b.f1_macro.toFixed(3)})</span>`:''}</td>
+          <td>${m.precision_macro!=null?m.precision_macro.toFixed(3):'—'}</td>
+          <td>${m.recall_macro!=null?m.recall_macro.toFixed(3):'—'}</td>
+          <td class="conf">${esc((v.run_id||'').slice(0,8))}</td>
+          <td><button class="ghost mini" onclick="setStage('${esc(v.version)}','Production')">→ Prod</button>
+              <button class="ghost mini" onclick="setStage('${esc(v.version)}','Archived')">Archiver</button></td>
+        </tr>`;
+      }).join('')}
+    </table></div>` : '<div class="empty">Aucune version enregistrée — lance un réentraînement ou scripts/register_model.py.</div>';
+  }catch(e){ out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+async function setStage(version, stage){
+  const ok = confirm(`Passer la version v${version} en « ${stage} » ?\n\nCette action est journalisée et prend effet immédiatement.`);
+  if(!ok) return;
+  try{
+    await api('/models/versions/stage',{method:'POST',
+      body:JSON.stringify({version, stage, confirm:true})});
+    showOk(`v${version} → ${stage}`);
+    loadModeles();
+  }catch(e){ showErr(e.message); }
+}
+window.setStage = setStage;
+
+async function runDrift(){
+  const box = $('#driftBox'); box.innerHTML = '<div class="card" style="margin-top:14px"><div class="empty">Analyse de dérive…</div></div>';
+  try{
+    const d = await api('/models/drift');
+    if(!d.available){
+      box.innerHTML = `<div class="card" style="margin-top:14px"><div class="empty">${esc(d.reason||'Dérive indisponible')}</div></div>`; return;
+    }
+    const cols = (d.drifted_columns||[]).map(c=>
+      `<span class="chip">${esc(c.column)} (p=${(c.p_value??0).toExponential(1)})</span>`).join(' ');
+    box.innerHTML = `<div class="card" style="margin-top:14px">
+      <h2>Rapport de dérive <span class="conf">${d.n_reference} réf. / ${d.n_current} courant</span></h2>
+      ${d.drift_detected
+        ? `<div class="review" style="margin-bottom:10px">⚠ Dérive détectée sur : ${cols||'—'}</div>`
+        : '<div class="hint" style="margin-bottom:10px">✓ Aucune dérive significative détectée.</div>'}
+      <div class="hint">Méthode : ${esc(d.method||'evidently')}</div>
+    </div>`;
+  }catch(e){ box.innerHTML = `<div class="card" style="margin-top:14px"><div class="empty">${esc(e.message)}</div></div>`; }
+}
+
+async function runRetrain(){
+  if(!confirm('Réentraîner le modèle sur les réclamations anonymisées + corrections ?\n\nUne nouvelle version sera créée en stage Staging (jamais Production directe).')) return;
+  const box = $('#driftBox');
+  box.innerHTML = '<div class="card" style="margin-top:14px"><div class="empty">Réentraînement en cours…</div></div>';
+  try{
+    const d = await api('/models/retrain',{method:'POST'});
+    if(!d.available){
+      box.innerHTML = `<div class="card" style="margin-top:14px"><div class="empty">${esc(d.reason||'Réentraînement indisponible')}</div></div>`; return;
+    }
+    const m = d.metrics||{};
+    box.innerHTML = `<div class="card" style="margin-top:14px">
+      <h2>Réentraînement terminé</h2>
+      <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
+        <div class="stat"><b>${d.version?'v'+esc(d.version):'—'}</b><span>nouvelle version (Staging)</span></div>
+        <div class="stat"><b>${m.f1_macro!=null?m.f1_macro.toFixed(3):'—'}</b><span>F1 macro</span></div>
+        <div class="stat"><b>${m.precision_macro!=null?m.precision_macro.toFixed(3):'—'}</b><span>précision</span></div>
+        <div class="stat"><b>${d.n_train}</b><span>échantillons train</span></div>
+      </div>
+      <div class="hint" style="margin-top:8px">Promotion vers Production via le bouton « → Prod » après validation.</div>
+    </div>`;
+    loadModeles();
+  }catch(e){ box.innerHTML = `<div class="card" style="margin-top:14px"><div class="empty">${esc(e.message)}</div></div>`; }
+}
+
+$('#btnDrift')?.addEventListener('click', runDrift);
+$('#btnRetrain')?.addEventListener('click', runRetrain);
+$('#btnModelsRefresh')?.addEventListener('click', loadModeles);
 
 /* ---------- boot ---------- */
 if(state.token){
