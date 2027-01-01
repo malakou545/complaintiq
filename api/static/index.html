@@ -289,6 +289,34 @@
   .iconbtn:hover{color:var(--text);border-color:var(--accent);transform:translateY(-2px)}
   .iconbtn svg{width:17px;height:17px}
 
+  /* ---------- réclamations : bulles & timeline ---------- */
+  .msg{border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:var(--card2);animation:fadeUp .4s ease both}
+  .msg .msg-head{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px;color:var(--muted)}
+  .msg .msg-author{font-weight:700;color:var(--text);font-size:13px}
+  .msg .msg-role{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+    padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--accent2) 15%,transparent);color:var(--accent2)}
+  .msg .msg-body{font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .msg.staff{border-left:3px solid var(--accent)}
+  .msg.client{border-left:3px solid var(--accent2)}
+  .msg.draft{opacity:.65;border-style:dashed}
+  .msg .rating{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .stars{display:inline-flex;gap:4px}
+  .stars button{background:var(--card);border:1px solid var(--border);color:var(--muted);border-radius:8px;
+    width:30px;height:30px;font-size:15px;cursor:pointer;transition:.15s;padding:0;line-height:1}
+  .stars button.on{color:#fbbf24;border-color:#fbbf24;background:rgba(251,191,36,.12)}
+  .stars button:hover{transform:scale(1.12)}
+  .rated{font-size:12px;color:var(--medium)}
+  .timeline{position:relative;padding-left:22px}
+  .timeline::before{content:'';position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:var(--border)}
+  .tl-item{position:relative;padding:8px 0 8px 14px;font-size:13px}
+  .tl-item::before{content:'';position:absolute;left:-19px;top:13px;width:10px;height:10px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 0 3px var(--card)}
+  .tl-item .tl-note{color:var(--muted);font-size:12px}
+  .detail-grid{display:grid;grid-template-columns:1fr;gap:20px}
+  @media(min-width:960px){.detail-grid{grid-template-columns:3fr 2fr}}
+  .clickable{cursor:pointer}
+  .clickable:hover .txt{color:var(--accent2)}
+
   ::-webkit-scrollbar{width:9px;height:9px}
   ::-webkit-scrollbar-track{background:transparent}
   ::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:99px}
@@ -413,25 +441,53 @@
   <!-- ============ PAGE : TICKETS (agent) ============ -->
   <section class="page hidden" id="page-tickets">
     <div class="card">
-      <div class="placeholder">
-        <div class="ph-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h.01M12 14h4"/></svg></div>
-        <h3>File de tickets</h3>
-        <p>Réclamations triées par urgence, réponse, correction de catégorie et escalade — disponible à l'étape 2.</p>
-        <span class="badge-step">Étape 2</span>
+      <div class="row" style="margin-top:0;justify-content:space-between">
+        <h2 style="margin:0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h.01M12 14h4"/></svg>
+          File de tickets</h2>
+        <button class="ghost" id="btnRefreshTickets" style="padding:7px 16px;font-size:12px">Actualiser</button>
       </div>
+      <div class="filters" style="margin-top:14px">
+        <select id="tkStatus"><option value="">Tous statuts</option><option value="new">Nouveau</option><option value="in_progress">En cours</option><option value="resolved">Résolu</option><option value="closed">Clos</option></select>
+        <select id="tkUrg"><option value="">Toutes urgences</option><option value="high">Haute</option><option value="medium">Moyenne</option><option value="low">Basse</option></select>
+        <label class="hint" style="display:flex;align-items:center;gap:7px;padding:0 6px"><input type="checkbox" id="tkEsc" style="accent-color:var(--accent)"> Escaladés</label>
+      </div>
+      <div class="tablewrap"><div id="ticketsTable"><div class="empty">Chargement…</div></div></div>
     </div>
   </section>
 
   <!-- ============ PAGE : MES RÉCLAMATIONS (client) ============ -->
   <section class="page hidden" id="page-reclamations">
     <div class="card">
-      <div class="placeholder">
-        <div class="ph-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
-        <h3>Mes réclamations</h3>
-        <p>Déposez une réclamation, joignez un fichier et suivez son statut — disponible à l'étape 2.</p>
-        <span class="badge-step">Étape 2</span>
+      <div class="row" style="margin-top:0;justify-content:space-between">
+        <h2 style="margin:0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          Mes réclamations</h2>
+        <button id="btnNewComplaint">+ Nouvelle réclamation</button>
       </div>
+
+      <div id="compForm" class="hidden" style="margin-top:18px;border:1px solid var(--border);border-radius:14px;padding:20px;background:var(--card2)">
+        <h3 style="font-size:15px;margin-bottom:14px">Déposer une réclamation</h3>
+        <input type="text" id="compSubject" placeholder="Objet (ex : Prélèvement frauduleux)" maxlength="200" style="width:100%;margin-bottom:12px">
+        <textarea id="compText" placeholder="Décrivez votre réclamation…" style="min-height:130px"></textarea>
+        <div class="row">
+          <input type="file" id="compFile" accept=".csv,.xlsx,.xls,.json,.pdf,.txt">
+          <button id="btnSubmitComplaint">Envoyer</button>
+          <button class="ghost" id="btnCancelComplaint">Annuler</button>
+        </div>
+        <div class="hint" style="margin-top:8px">La catégorie et l'urgence sont calculées automatiquement. Une pièce jointe est facultative (5 Mo max).</div>
+      </div>
+
+      <div id="newTicketOk" class="ok" style="display:none;margin-top:14px"></div>
+
+      <div class="tablewrap" style="margin-top:14px"><div id="myComplaints"><div class="empty">Chargement…</div></div></div>
     </div>
+  </section>
+
+  <!-- ============ PAGE : DÉTAIL RÉCLAMATION (partagée) ============ -->
+  <section class="page hidden" id="page-detail">
+    <div class="row" style="margin:0 0 16px"><button class="ghost" id="btnBackDetail" style="padding:8px 16px;font-size:13px">← Retour</button></div>
+    <div id="detailOut"><div class="empty">Chargement…</div></div>
   </section>
 
   <!-- ============ PAGE : PILOTAGE (manager) ============ -->
@@ -659,6 +715,8 @@ function goPage(key){
   if(key==='users') loadUsers();
   if(key==='audit') loadAudit();
   if(key==='profil') loadProfile();
+  if(key==='reclamations') loadMine();
+  if(key==='tickets') loadTickets();
 }
 
 async function enterApp(){
@@ -951,6 +1009,267 @@ $('#btnPw').onclick = async ()=>{
     showOk('Mot de passe mis à jour.');
   }catch(e){ showErr(e.message); }
 };
+
+/* ---------- réclamations : client ---------- */
+async function loadMine(){
+  const el = $('#myComplaints');
+  try{
+    const d = await api('/complaints/mine');
+    state.myComplaints = d.complaints || [];
+    renderMine();
+  }catch(e){ el.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+function renderMine(){
+  const rows = state.myComplaints || [];
+  const el = $('#myComplaints');
+  if(!rows.length){ el.innerHTML='<div class="empty">Aucune réclamation pour le moment — cliquez sur « + Nouvelle réclamation ».</div>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Suivi</th><th>Objet</th><th>Catégorie</th><th>Urgence</th><th>Statut</th><th>Déposée le</th></tr></thead><tbody>`+
+    rows.map(c=>`<tr class="clickable" onclick="openComplaint('${c.id}')">
+      <td><span class="chip">${esc(c.tracking)}</span></td>
+      <td class="txt" title="${esc(c.subject||'')}">${esc(c.subject||'(sans objet)')}</td>
+      <td><span class="chip">${esc(c.category||'—')}</span></td>
+      <td>${urgBadge(c.urgency)}</td>
+      <td>${statusBadge(c.status)}${c.escalated?' <span class="review">⚑</span>':''}</td>
+      <td class="conf">${fmtDate(c.created_at).slice(0,10)}</td>
+    </tr>`).join('')+'</tbody></table>';
+}
+
+$('#btnNewComplaint').onclick = ()=>{
+  $('#compForm').classList.toggle('hidden');
+  if(!$('#compForm').classList.contains('hidden')) $('#compSubject').focus();
+};
+$('#btnCancelComplaint').onclick = ()=>{ $('#compForm').classList.add('hidden'); };
+
+$('#btnSubmitComplaint').onclick = async ()=>{
+  hideMsgs(); $('#newTicketOk').style.display='none';
+  const subject = $('#compSubject').value.trim(), text = $('#compText').value.trim();
+  if(!subject || !text){ showErr('Objet et description requis.'); return; }
+  const fd = new FormData();
+  fd.append('subject', subject); fd.append('text', text);
+  const f = $('#compFile').files[0]; if(f) fd.append('file', f);
+  const btn = $('#btnSubmitComplaint'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Envoi…';
+  try{
+    const c = await api('/complaints',{method:'POST',body:fd});
+    $('#compForm').classList.add('hidden');
+    $('#compSubject').value=''; $('#compText').value=''; $('#compFile').value='';
+    const ok = $('#newTicketOk');
+    ok.style.display='block';
+    ok.innerHTML = `Réclamation envoyée — numéro de suivi : <b style="font-size:15px">${esc(c.tracking)}</b>. Vous pouvez suivre son avancement ci-dessous.`;
+    await loadMine();
+  }catch(e){ showErr(e.message); }
+  btn.disabled=false; btn.textContent='Envoyer';
+};
+
+/* ---------- tickets : agent ---------- */
+async function loadTickets(){
+  const el = $('#ticketsTable');
+  try{
+    const d = await api('/complaints');
+    state.tickets = d.complaints || [];
+    renderTickets();
+  }catch(e){ el.innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+function renderTickets(){
+  const st = $('#tkStatus').value, ug = $('#tkUrg').value,
+        escOnly = $('#tkEsc').checked;
+  const rows = (state.tickets||[]).filter(c=>
+    (!st || c.status===st) && (!ug || c.urgency===ug) && (!escOnly || c.escalated));
+  const el = $('#ticketsTable');
+  if(!rows.length){ el.innerHTML='<div class="empty">Aucun ticket ne correspond.</div>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Suivi</th><th>Objet</th><th>Client</th><th>Catégorie</th><th>Urgence</th><th>Statut</th><th>Escalade</th><th>Reçue le</th></tr></thead><tbody>`+
+    rows.map(c=>`<tr class="clickable" onclick="openComplaint('${c.id}')">
+      <td><span class="chip">${esc(c.tracking)}</span></td>
+      <td class="txt" title="${esc(c.subject||'')}">${esc(c.subject||'(sans objet)')}</td>
+      <td class="conf">${esc(c.owner||'—')}</td>
+      <td><span class="chip">${esc(c.category||'—')}</span></td>
+      <td>${urgBadge(c.urgency)}${c.urgency_score?`<div class="conf">${c.urgency_score}</div>`:''}</td>
+      <td>${statusBadge(c.status)}</td>
+      <td>${c.escalated?'<span class="review">⚑ escaladé</span>':'—'}</td>
+      <td class="conf">${fmtDate(c.created_at).slice(0,10)}</td>
+    </tr>`).join('')+'</tbody></table>';
+}
+['tkStatus','tkUrg','tkEsc'].forEach(id=>$('#'+id).addEventListener('change',renderTickets));
+$('#btnRefreshTickets').onclick = loadTickets;
+
+/* ---------- détail réclamation (partagé client/agent) ---------- */
+window.openComplaint = async (id)=>{
+  state.detailBack = state.role==='client' ? 'reclamations' : 'tickets';
+  document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));
+  $('#page-detail').classList.remove('hidden');
+  $('#detailOut').innerHTML='<div class="empty">Chargement…</div>';
+  try{
+    const d = await api(`/complaints/${id}`);
+    state.detail = d;
+    renderDetail(d);
+  }catch(e){ $('#detailOut').innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+};
+$('#btnBackDetail').onclick = ()=>goPage(state.detailBack || 'reclamations');
+
+function renderDetail(d){
+  const c = d.complaint, staff = ['agent','manager','admin'].includes(d.viewer_role);
+  const reasons = (c.urgency_reasons||'').split('; ').filter(Boolean);
+  $('#detailOut').innerHTML = `
+  <div class="detail-grid">
+    <div>
+      <div class="card">
+        <div class="row" style="margin-top:0;justify-content:space-between;flex-wrap:wrap">
+          <div>
+            <span class="chip" style="font-size:13px">${esc(c.tracking)}</span>
+            <h2 style="font-family:'Sora';font-size:19px;margin-top:8px">${esc(c.subject||'(sans objet)')}</h2>
+          </div>
+          <div style="text-align:right">${statusBadge(c.status)}${c.escalated?'<div class="review" style="margin-top:6px">⚑ escaladé'+(c.escalation_reason?' — '+esc(c.escalation_reason):'')+'</div>':''}</div>
+        </div>
+        <div class="hint" style="margin-top:6px">${staff?'Client : '+esc(c.owner||'—')+' · ':''}déposée le ${fmtDate(c.created_at)} · maj ${fmtDate(c.updated_at)}</div>
+        <div style="margin-top:14px;padding:14px;border-radius:12px;background:var(--input-bg);font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div>
+        ${c.has_attachment?`<div style="margin-top:12px"><button class="ghost mini" onclick="downloadAttachment('${c.id}','${esc(c.attachment_name||'piece_jointe')}')">📎 ${esc(c.attachment_name||'Pièce jointe')}</button></div>`:''}
+      </div>
+
+      <div class="card">
+        <h2>Classification automatique</h2>
+        <div class="stats" style="grid-template-columns:1fr 1fr">
+          <div class="stat"><b style="font-size:17px">${esc(c.category||'—')}</b><span>catégorie${c.category_confidence?` · ${(c.category_confidence*100).toFixed(0)}%`:''}</span></div>
+          <div class="stat"><b style="font-size:17px">${urgBadge(c.urgency)}</b><span>urgence${c.urgency_score?` · score ${c.urgency_score}`:''}</span></div>
+        </div>
+        ${reasons.length?`<div class="hint" style="margin-top:8px">Règles déclenchées : ${reasons.map(esc).join(' · ')}</div>`:''}
+      </div>
+
+      <div class="card">
+        <h2>Historique</h2>
+        <div class="timeline">
+          ${(d.events||[]).map(e=>`<div class="tl-item">
+            <b>${esc((e.to_status||'').replace('_',' ')||'—')}</b>
+            ${e.from_status?` <span class="conf">depuis ${esc(e.from_status.replace('_',' '))}</span>`:''}
+            <span class="conf">· ${fmtDate(e.created_at)}</span>
+            ${e.note?`<div class="tl-note">${esc(e.note)}</div>`:''}
+          </div>`).join('')||'<div class="empty">Aucun événement.</div>'}
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Conversation</h2>
+        <div id="msgThread">
+          ${(d.messages||[]).map(renderMsg).join('')||'<div class="empty">Aucun message pour l\'instant.</div>'}
+        </div>
+        ${c.status!=='closed'?`
+        <div style="margin-top:14px">
+          <textarea id="replyBody" placeholder="${d.is_owner?'Répondre…':'Réponse au client…'}" style="min-height:90px"></textarea>
+          <div class="row">
+            <button id="btnReply">Envoyer</button>
+            ${staff?'<label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="replyDraft" style="accent-color:var(--accent)"> Brouillon</label>':''}
+          </div>
+        </div>`:`<div class="hint" style="margin-top:10px">Réclamation close — conversation verrouillée.</div>`}
+      </div>
+
+      ${staff?`
+      <div class="card">
+        <h2>Actions agent</h2>
+        <div class="hint" style="margin-bottom:10px">Statut</div>
+        <div class="row" style="margin-top:0">
+          <select id="stSelect">${['new','in_progress','resolved','closed'].map(s=>`<option value="${s}" ${c.status===s?'selected':''}>${s.replace('_',' ')}</option>`).join('')}</select>
+          <button class="mini" id="btnSetStatus">Appliquer</button>
+        </div>
+        <div class="hint" style="margin:14px 0 10px">Corriger la catégorie</div>
+        <div class="row" style="margin-top:0">
+          <input type="text" id="catInput" placeholder="Nouvelle catégorie" value="${esc(c.category||'')}" style="flex:1">
+          <button class="mini" id="btnSetCat">Corriger</button>
+        </div>
+        ${!c.escalated?`
+        <div class="hint" style="margin:14px 0 10px">Escalader</div>
+        <div class="row" style="margin-top:0">
+          <input type="text" id="escReason" placeholder="Motif de l'escalade" style="flex:1">
+          <button class="mini danger" id="btnEscalate">Escalader</button>
+        </div>`:`<div class="hint" style="margin-top:14px">⚑ Escaladé : ${esc(c.escalation_reason||'')}</div>`}
+      </div>`:''}
+    </div>
+  </div>`;
+
+  $('#btnReply')?.addEventListener('click', sendReply);
+  $('#btnSetStatus')?.addEventListener('click', async ()=>{
+    try{
+      await api(`/complaints/${c.id}/status`,{method:'POST',
+        body:JSON.stringify({status:$('#stSelect').value})});
+      showOk('Statut mis à jour.'); openComplaint(c.id); if(state.role==='agent') loadTickets();
+    }catch(e){ showErr(e.message); }
+  });
+  $('#btnSetCat')?.addEventListener('click', async ()=>{
+    const cat = $('#catInput').value.trim(); if(!cat) return;
+    try{
+      await api(`/complaints/${c.id}/category`,{method:'POST',
+        body:JSON.stringify({category:cat})});
+      showOk('Catégorie corrigée (enregistrée pour le réentraînement).'); openComplaint(c.id);
+    }catch(e){ showErr(e.message); }
+  });
+  $('#btnEscalate')?.addEventListener('click', async ()=>{
+    const reason = $('#escReason').value.trim(); if(reason.length<3){ showErr('Motif requis (3 caractères min).'); return; }
+    try{
+      await api(`/complaints/${c.id}/escalate`,{method:'POST',
+        body:JSON.stringify({reason})});
+      showOk('Réclamation escaladée.'); openComplaint(c.id); loadTickets();
+    }catch(e){ showErr(e.message); }
+  });
+  document.querySelectorAll('.rateBtn').forEach(b=>b.onclick=()=>rateMessage(c.id, b.dataset.mid, +b.dataset.n));
+}
+
+function renderMsg(m){
+  const isStaff = ['agent','manager','admin','ds'].includes(m.author_role);
+  const stars = [];
+  // notation : client propriétaire, message staff non-brouillon, réclamation résolue/close
+  const c = state.detail?.complaint;
+  const canRate = state.detail?.is_owner && isStaff && !m.is_draft &&
+                  ['resolved','closed'].includes(c?.status) && !m.client_rating;
+  const ratingHtml = m.client_rating
+    ? `<span class="rated">★ ${m.client_rating}/5${m.client_feedback?' — '+esc(m.client_feedback):''}</span>`
+    : canRate ? `<div class="rating"><span class="hint">Noter la réponse :</span>
+        <span class="stars">${[1,2,3,4,5].map(n=>`<button class="rateBtn" data-mid="${m.id}" data-n="${n}" title="${n}/5">★</button>`).join('')}</span></div>` : '';
+  return `<div class="msg ${isStaff?'staff':'client'} ${m.is_draft?'draft':''}">
+    <div class="msg-head">
+      <span class="msg-author">${esc(m.author_role==='client'?'Client':(ROLE_LABELS[m.author_role]||m.author_role))}</span>
+      <span class="msg-role">${esc(m.author_role)}</span>
+      ${m.is_draft?'<span class="chip">brouillon</span>':''}
+      <span style="margin-left:auto">${fmtDate(m.created_at)}</span>
+    </div>
+    <div class="msg-body">${esc(m.body)}</div>
+    ${ratingHtml}
+  </div>`;
+}
+
+async function sendReply(){
+  const body = $('#replyBody').value.trim(); if(!body) return;
+  const c = state.detail.complaint;
+  try{
+    await api(`/complaints/${c.id}/messages`,{method:'POST',
+      body:JSON.stringify({body, is_draft: !!$('#replyDraft')?.checked})});
+    $('#replyBody').value='';
+    openComplaint(c.id);
+    if(state.role==='agent') loadTickets();
+  }catch(e){ showErr(e.message); }
+}
+
+async function rateMessage(cid, mid, n){
+  const c = state.detail.complaint;
+  const feedback = n<=3 ? prompt('Qu\'est-ce qui n\'allait pas ? (optionnel)') : null;
+  if(n<=3 && feedback===null) return;
+  try{
+    await api(`/complaints/${cid}/rating`,{method:'POST',
+      body:JSON.stringify({message_id:mid, rating:n, feedback})});
+    showOk(`Réponse notée ${n}/5. Merci !`);
+    openComplaint(cid);
+  }catch(e){ showErr(e.message); }
+}
+
+async function downloadAttachment(cid, name){
+  try{
+    const r = await fetch(`/complaints/${cid}/attachment`,
+      {headers:{Authorization:`Bearer ${state.token}`}});
+    if(!r.ok) throw new Error(`Erreur ${r.status}`);
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name || 'piece_jointe'; a.click();
+  }catch(e){ showErr(e.message); }
+}
+window.downloadAttachment = downloadAttachment;
 
 /* ---------- boot ---------- */
 if(state.token){

@@ -213,7 +213,22 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
 | `/model` | GET | non | version + source du modèle |
 | `/auth/register` | POST | non | crée un compte → renvoie un JWT |
 | `/auth/login` | POST | non | identifiants → JWT Bearer |
-| `/auth/me` | GET | JWT | utilisateur courant |
+| `/auth/me` | GET | JWT | utilisateur courant (role + status) |
+| `/auth/password` | POST | JWT | changement de mot de passe |
+| `/admin/users` | GET | admin | liste des comptes |
+| `/admin/users/{id}/status` | POST | admin | activer / suspendre |
+| `/admin/users/{id}/role` | POST | admin | changer le rôle |
+| `/admin/audit` | GET | admin | journal d'audit |
+| `/complaints` | POST | JWT | dépôt réclamation (objet + texte + PJ ≤5 Mo) → catégorie/urgence auto, n° suivi `CIQ-XXXXXXXX` |
+| `/complaints/mine` | GET | JWT | mes réclamations (client) |
+| `/complaints` | GET | agent/manager/admin | file de tickets triée par urgence |
+| `/complaints/{id}` | GET | propriétaire ou staff | détail + historique + messages |
+| `/complaints/{id}/messages` | POST | JWT | réponse (client/agent, brouillon staff) |
+| `/complaints/{id}/status` | POST | staff | cycle de vie new→in_progress→resolved→closed |
+| `/complaints/{id}/category` | POST | staff | correction → `category_corrections` |
+| `/complaints/{id}/escalate` | POST | staff | escalade avec motif |
+| `/complaints/{id}/rating` | POST | client propriétaire | notation 1-5 (après résolution) |
+| `/complaints/{id}/attachment` | GET | propriétaire ou staff | téléchargement PJ |
 | `/predict` | POST | JWT ou `X-API-Key` | batch de textes → catégorie + urgence ; **persiste en SQLite** |
 | `/analyze` | POST | JWT ou `X-API-Key` | **upload fichier** → pipeline complet (nettoyage→PII→catégorie→urgence→thèmes→priorités) |
 | `/predictions` | GET | JWT ou `X-API-Key` | historique SQLite |

@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Annotated
 
 import joblib
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
@@ -358,6 +358,244 @@ def admin_set_role(user_id: str, body: RoleIn,
 @app.get("/admin/audit", dependencies=[Depends(require_role("admin"))])
 def admin_audit(limit: int = 200) -> dict:
     return {"events": auth.list_audit(limit)}
+
+
+# -------------------------------------------------------- réclamations
+
+TICKET_STAFF = ("agent", "manager", "admin")
+
+
+def _tracking(cid: str) -> str:
+    return "CIQ-" + cid.replace("-", "")[:8].upper()
+
+
+_PII_ANONYMIZER = None
+
+
+def _anonymize(text: str) -> str:
+    """Anonymise le texte (Presidio) avec anonymizer mis en cache."""
+    global _PII_ANONYMIZER
+    try:
+        from src.preprocess import _get_anonymizer, anonymize_text
+        if _PII_ANONYMIZER is None:
+            try:
+                _PII_ANONYMIZER = _get_anonymizer()
+            except Exception:
+                log.exception("initialisation anonymizer impossible")
+                _PII_ANONYMIZER = (None, None)
+        return anonymize_text(text, *_PII_ANONYMIZER)[0]
+    except Exception:
+        log.exception("anonymisation impossible, texte brut conservé")
+        return text
+
+
+def _complaint_payload(c: dict, viewer: dict) -> dict:
+    staff = viewer["role"] in TICKET_STAFF
+    return {
+        "id": c["id"], "tracking": _tracking(c["id"]),
+        "subject": c.get("subject"), "text": c["text"],
+        "anonymized_text": c.get("anonymized_text") if staff else None,
+        "attachment_name": c.get("attachment_name"),
+        "has_attachment": bool(c.get("attachment_path")),
+        "category": c.get("category"),
+        "category_confidence": c.get("category_confidence"),
+        "urgency": c.get("urgency"), "urgency_score": c.get("urgency_score"),
+        "urgency_reasons": c.get("urgency_reasons"),
+        "status": c["status"], "escalated": bool(c.get("escalated")),
+        "escalation_reason": c.get("escalation_reason") if staff else None,
+        "owner": (auth.get_user_by_id(c["user_id"]) or {}).get("username")
+                 if staff else None,
+        "created_at": c["created_at"], "updated_at": c["updated_at"],
+    }
+
+
+def _get_complaint_for(user: dict, cid: str) -> dict:
+    c = store.get_complaint(cid)
+    if not c:
+        raise HTTPException(404, "Réclamation introuvable")
+    if user["role"] not in TICKET_STAFF and c["user_id"] != user["id"]:
+        raise HTTPException(403, "Accès refusé à cette réclamation")
+    return c
+
+
+@app.post("/complaints")
+async def create_complaint(subject: Annotated[str, Form(...)], text: Annotated[str, Form(...)],
+                           user: Annotated[dict, Depends(require_role())],
+                           file: Annotated[UploadFile | None, File()] = None) -> dict:
+    subject, text = subject.strip(), text.strip()
+    if not subject or len(subject) > 200:
+        raise HTTPException(400, "Objet requis (200 caractères max)")
+    if not text or len(text) > 20000:
+        raise HTTPException(400, "Description requise (20000 caractères max)")
+
+    anonymized = _anonymize(text)
+
+    from src.urgency import rule_based_score, score_to_level
+    score, reasons = rule_based_score(text)
+
+    category = confidence = None
+    if holder.pipeline is not None:
+        try:
+            proba = holder.pipeline.predict_proba([text])
+            i = int(proba.argmax())
+            confidence = round(float(proba.max()), 4)
+            category = list(holder.pipeline.classes_)[i]
+        except Exception:
+            log.exception("catégorisation impossible à la soumission")
+
+    c = store.create_complaint(
+        user["id"], text, subject=subject, anonymized_text=anonymized,
+        category=category, category_confidence=confidence,
+        urgency=score_to_level(score), urgency_score=round(score, 2),
+        urgency_reasons="; ".join(reasons))
+
+    if file is not None and file.filename:
+        content = await file.read()
+        try:
+            path = store.save_attachment(c["id"], file.filename, content)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        store.attach_file(c["id"], path, file.filename)
+        c = store.get_complaint(c["id"])
+
+    auth.audit(user["id"], "complaint.create", c["id"], subject[:80])
+    return _complaint_payload(c, user)
+
+
+@app.get("/complaints/mine")
+def my_complaints(user: Annotated[dict, Depends(require_role())]) -> dict:
+    rows = store.list_complaints(user_id=user["id"])
+    return {"complaints": [_complaint_payload(c, user) for c in rows]}
+
+
+@app.get("/complaints")
+def all_complaints(user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
+                   ) -> dict:
+    rows = store.list_complaints(by_urgency=True)
+    return {"complaints": [_complaint_payload(c, user) for c in rows]}
+
+
+class MessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+    is_draft: bool = False
+
+
+@app.post("/complaints/{cid}/messages")
+def reply_to_complaint(cid: str, body: MessageIn,
+                        user: Annotated[dict, Depends(require_role())]) -> dict:
+    c = _get_complaint_for(user, cid)
+    if c["status"] == "closed":
+        raise HTTPException(400, "Réclamation close — impossible de répondre")
+    is_draft = bool(body.is_draft) and user["role"] in TICKET_STAFF
+    msg = store.add_message(cid, user["id"], user["role"], body.body.strip(),
+                            is_draft=is_draft)
+    auth.audit(user["id"], "complaint.message", cid, "brouillon" if is_draft
+               else "message")
+    return {"message": msg}
+
+
+class StatusChangeIn(BaseModel):
+    status: str = Field(min_length=1, max_length=20)
+    note: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/complaints/{cid}/status")
+def change_status(cid: str, body: StatusChangeIn,
+                  user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
+                  ) -> dict:
+    c = store.get_complaint(cid)
+    if not c:
+        raise HTTPException(404, "Réclamation introuvable")
+    try:
+        updated = store.set_status(cid, user["id"], body.status, body.note)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    auth.audit(user["id"], "complaint.status", cid,
+               f"{c['status']} → {body.status}")
+    return _complaint_payload(updated, user)
+
+
+class CategoryIn(BaseModel):
+    category: str = Field(min_length=1, max_length=100)
+
+
+@app.post("/complaints/{cid}/category")
+def correct_category(cid: str, body: CategoryIn,
+                     user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
+                     ) -> dict:
+    c = store.get_complaint(cid)
+    if not c:
+        raise HTTPException(404, "Réclamation introuvable")
+    store.record_category_correction(cid, c.get("category"), body.category,
+                                     user["id"])
+    auth.audit(user["id"], "complaint.category", cid,
+               f"{c.get('category')} → {body.category}")
+    return _complaint_payload(store.get_complaint(cid), user)
+
+
+class EscalateIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@app.post("/complaints/{cid}/escalate")
+def escalate_complaint(cid: str, body: EscalateIn,
+                       user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
+                       ) -> dict:
+    c = store.get_complaint(cid)
+    if not c:
+        raise HTTPException(404, "Réclamation introuvable")
+    updated = store.escalate(cid, user["id"], body.reason)
+    auth.audit(user["id"], "complaint.escalate", cid, body.reason)
+    return _complaint_payload(updated, user)
+
+
+class RatingIn(BaseModel):
+    message_id: str = Field(min_length=1)
+    rating: int = Field(ge=1, le=5)
+    feedback: str | None = Field(default=None, max_length=2000)
+
+
+@app.post("/complaints/{cid}/rating")
+def rate_reply(cid: str, body: RatingIn,
+               user: Annotated[dict, Depends(require_role("client"))]
+               ) -> dict:
+    c = store.get_complaint(cid)
+    if not c or c["user_id"] != user["id"]:
+        raise HTTPException(404, "Réclamation introuvable")
+    if c["status"] not in ("resolved", "closed"):
+        raise HTTPException(400, "Notation possible une fois résolue/close")
+    msg = next((m for m in store.list_messages(cid)
+                if m["id"] == body.message_id), None)
+    if not msg or msg["is_draft"] or msg["author_id"] == user["id"]:
+        raise HTTPException(400, "Message à noter introuvable")
+    rated = store.rate_message(body.message_id, body.rating, body.feedback)
+    if not rated:
+        raise HTTPException(400, "Message déjà noté ou introuvable")
+    auth.audit(user["id"], "complaint.rating", cid, f"{body.rating}/5")
+    return {"message": rated}
+
+
+@app.get("/complaints/{cid}")
+def complaint_detail(cid: str,
+                     user: Annotated[dict, Depends(require_role())]) -> dict:
+    c = _get_complaint_for(user, cid)
+    return {
+        "complaint": _complaint_payload(c, user),
+        "events": store.list_events(cid),
+        "messages": store.list_messages(cid),
+        "viewer_role": user["role"],
+        "is_owner": c["user_id"] == user["id"],
+    }
+
+
+@app.get("/complaints/{cid}/attachment")
+def download_attachment(cid: str,
+                        user: Annotated[dict, Depends(require_role())]):
+    c = _get_complaint_for(user, cid)
+    path = c.get("attachment_path")
+    if not path or not Path(path).exists():
+        raise HTTPException(404, "Pièce jointe introuvable")
+    return FileResponse(path, filename=c.get("attachment_name") or "piece_jointe")
 
 
 @app.get("/predictions", dependencies=[Depends(require_auth)])
