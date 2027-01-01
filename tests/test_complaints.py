@@ -264,6 +264,63 @@ def test_attachment_upload_download_rights(client, actors):
         Path("tests/data_dummy.txt").unlink(missing_ok=True)
 
 
+# ------------------------------------------------------------- étape 3 : explication + brouillon
+
+def test_explanation_endpoint(client, actors):
+    cid = actors["complaint_id"]
+    hc = _hdr(actors["client"]["access_token"])
+    r = client.get(f"/complaints/{cid}/explanation", headers=hc)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert "category" in d and "urgency" in d
+    assert isinstance(d["urgency_reasons"], list)
+    assert "top_words" in d
+    # chaque mot a word + weight
+    for w in d["top_words"]:
+        assert "word" in w and "weight" in w
+    # agent aussi
+    ha = _hdr(actors["agent"]["access_token"])
+    assert client.get(f"/complaints/{cid}/explanation",
+                      headers=ha).status_code == 200
+    # autre client → 403
+    h2 = _hdr(actors["other"]["access_token"])
+    assert client.get(f"/complaints/{cid}/explanation",
+                      headers=h2).status_code == 403
+
+
+def test_draft_reply_llm(client, actors, monkeypatch):
+    from src import recommend
+    monkeypatch.setattr(recommend, "generate_draft_reply",
+                        lambda *a, **k: "Bonjour, nous avons bien reçu "
+                                       "votre réclamation et revenons vers vous.")
+    cid = actors["complaint_id"]
+    ha = _hdr(actors["agent"]["access_token"])
+    r = client.post(f"/complaints/{cid}/draft", headers=ha)
+    assert r.status_code == 200, r.text
+    msg = r.json()["message"]
+    assert msg["is_draft"]
+    assert "réclamation" in msg["body"]
+    # le client ne peut pas générer de brouillon
+    hc = _hdr(actors["client"]["access_token"])
+    assert client.post(f"/complaints/{cid}/draft", headers=hc).status_code == 403
+    # un brouillon n'est pas notifiable par le client
+    r = client.post(f"/complaints/{cid}/rating", headers=hc, json={
+        "message_id": msg["id"], "rating": 5})
+    assert r.status_code == 400
+
+
+def test_draft_reply_no_llm_key(client, actors, monkeypatch):
+    """Sans clé LLM → 503 explicite."""
+    from src import recommend
+    def _boom(*a, **k):
+        raise RuntimeError("Aucune clé LLM configurée.")
+    monkeypatch.setattr(recommend, "generate_draft_reply", _boom)
+    # réclamation non close : urgent_id est 'new'
+    ha = _hdr(actors["agent"]["access_token"])
+    r = client.post(f"/complaints/{actors['urgent_id']}/draft", headers=ha)
+    assert r.status_code == 503
+
+
 def test_validation_limits(client, actors):
     h = _hdr(actors["client"]["access_token"])
     r = client.post("/complaints", headers=h, data={

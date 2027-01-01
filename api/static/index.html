@@ -296,6 +296,8 @@
   .msg .msg-role{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
     padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--accent2) 15%,transparent);color:var(--accent2)}
   .msg .msg-body{font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .msg.draft{border-style:dashed;opacity:.8}
+  .msg.draft .msg-body{font-style:italic}
   .msg.staff{border-left:3px solid var(--accent)}
   .msg.client{border-left:3px solid var(--accent2)}
   .msg.draft{opacity:.65;border-style:dashed}
@@ -1131,6 +1133,8 @@ function renderDetail(d){
           <div class="stat"><b style="font-size:17px">${urgBadge(c.urgency)}</b><span>urgence${c.urgency_score?` · score ${c.urgency_score}`:''}</span></div>
         </div>
         ${reasons.length?`<div class="hint" style="margin-top:8px">Règles déclenchées : ${reasons.map(esc).join(' · ')}</div>`:''}
+        <button class="ghost mini" id="btnExplain" style="margin-top:10px">✨ Voir l'explication</button>
+        <div id="explainBox"></div>
       </div>
 
       <div class="card">
@@ -1157,6 +1161,7 @@ function renderDetail(d){
           <textarea id="replyBody" placeholder="${d.is_owner?'Répondre…':'Réponse au client…'}" style="min-height:90px"></textarea>
           <div class="row">
             <button id="btnReply">Envoyer</button>
+            ${staff?'<button class="ghost mini" id="btnDraft">✨ Brouillon IA</button>':''}
             ${staff?'<label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="replyDraft" style="accent-color:var(--accent)"> Brouillon</label>':''}
           </div>
         </div>`:`<div class="hint" style="margin-top:10px">Réclamation close — conversation verrouillée.</div>`}
@@ -1209,7 +1214,44 @@ function renderDetail(d){
       showOk('Réclamation escaladée.'); openComplaint(c.id); loadTickets();
     }catch(e){ showErr(e.message); }
   });
+  $('#btnExplain')?.addEventListener('click', loadExplanation);
+  $('#btnDraft')?.addEventListener('click', genDraft);
+  document.querySelectorAll('.useDraft').forEach(b=>b.onclick=()=>useDraft(b.dataset.body));
   document.querySelectorAll('.rateBtn').forEach(b=>b.onclick=()=>rateMessage(c.id, b.dataset.mid, +b.dataset.n));
+}
+
+async function loadExplanation(){
+  const box = $('#explainBox'); if(!box) return;
+  box.innerHTML='<div class="hint" style="margin-top:8px">Analyse…</div>';
+  try{
+    const e = await api(`/complaints/${state.detail.complaint.id}/explanation`);
+    const words = (e.top_words||[])
+      .map(w=>`<span class="chip" title="poids ${w.weight}">${esc(w.word)}</span>`).join(' ');
+    box.innerHTML = `<div style="margin-top:12px">
+      <div class="hint">Mots déterminants de la catégorie :</div>
+      <div style="margin:6px 0">${words||'<span class="hint">—</span>'}</div>
+      ${(e.urgency_reasons||[]).length?`<div class="hint">Règles d'urgence : ${e.urgency_reasons.map(esc).join(' · ')}</div>`:''}
+    </div>`;
+  }catch(err){ box.innerHTML=`<div class="empty">${esc(err.message)}</div>`; }
+}
+
+async function genDraft(){
+  const c = state.detail.complaint, btn = $('#btnDraft');
+  if(!btn) return;
+  btn.disabled = true; btn.textContent = 'Génération…';
+  try{
+    await api(`/complaints/${c.id}/draft`,{method:'POST'});
+    showOk('Brouillon généré — relisez-le avant envoi.');
+    openComplaint(c.id);
+  }catch(e){
+    showErr(e.message);
+    btn.disabled = false; btn.textContent = '✨ Brouillon IA';
+  }
+}
+
+function useDraft(encoded){
+  const b = $('#replyBody');
+  if(b){ b.value = decodeURIComponent(encoded); b.focus(); }
 }
 
 function renderMsg(m){
@@ -1231,6 +1273,8 @@ function renderMsg(m){
       <span style="margin-left:auto">${fmtDate(m.created_at)}</span>
     </div>
     <div class="msg-body">${esc(m.body)}</div>
+    ${m.is_draft && ['agent','manager','admin'].includes(state.detail?.viewer_role)
+      ? `<button class="ghost mini useDraft" data-body="${encodeURIComponent(m.body)}" style="margin-top:8px">Utiliser comme réponse</button>`:''}
     ${ratingHtml}
   </div>`;
 }

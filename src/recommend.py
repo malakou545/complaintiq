@@ -183,6 +183,40 @@ def recommend_for_theme(client, theme_label: str, keywords: list[str],
     raise RuntimeError(f"Réponse LLM invalide après retries : {last_err}")
 
 
+def generate_draft_reply(text: str, category: str | None = None,
+                         urgency: str | None = None,
+                         urgency_reasons: list[str] | None = None,
+                         model: str | None = None) -> str:
+    """Rédige un brouillon de réponse client à partir du texte DÉJÀ anonymisé.
+
+    Retourne le corps du message (texte brut, pas de JSON). Lève
+    ``RuntimeError`` si aucune clé LLM n'est configurée ou si l'API échoue.
+    """
+    client = _client()
+    model = model or _default_model()
+    reasons = "; ".join(urgency_reasons or []) or "n/a"
+    prompt = f"""Tu es un agent du service client. Rédige une réponse à la réclamation ci-dessous.
+
+Règles STRICTES :
+- Réponds en français, ton professionnel et empathique, 3 à 6 phrases.
+- Le texte est ANONYMISÉ : ne demande jamais de données personnelles et ne cite aucun nom.
+- N'invente aucun fait (montant, délai, remboursement) absent de la réclamation.
+- Propose des prochaines étapes concrètes.
+- Réponds UNIQUEMENT avec le corps du message : pas de JSON, pas de titre, pas de guillemets.
+
+Catégorie : {category or "inconnue"}
+Niveau d'urgence : {urgency or "inconnue"}
+Règles d'urgence déclenchées : {reasons}
+Réclamation : {text[:MAX_CHARS_PER_COMPLAINT]}
+
+Réponse :"""
+    resp = client.messages.create(
+        model=model, max_tokens=500,
+        messages=[{"role": "user", "content": prompt}])
+    return "".join(b.text for b in resp.content
+                   if getattr(b, "type", "") == "text").strip()
+
+
 def generate_recommendations(themes: list, df: pd.DataFrame | None = None,
                               topic_col: str = "topic_id",
                               top_n: int = 5,
