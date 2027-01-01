@@ -16,7 +16,7 @@ os.environ.setdefault("COMPLAINTS_DB", str(_tmp / "roles_complaints.db"))
 os.environ.setdefault("JWT_SECRET", "test-secret-roles")
 os.environ.setdefault("PREDICTIONS_DB", str(_tmp / "roles_pred.db"))
 
-from api.main import app  # noqa: E402
+from api.main import app
 
 
 @pytest.fixture(scope="module")

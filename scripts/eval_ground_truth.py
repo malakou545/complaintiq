@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sqlite3
 import sys
 from pathlib import Path
 
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -30,6 +33,7 @@ def load_predictions(db_path: str) -> pd.DataFrame:
             "SELECT id, pred_category, category_confidence, urgency, "
             "model_version, prediction_ts FROM predictions", conn)
     except Exception as exc:
+        log.exception("lecture de %s impossible", db_path)
         sys.exit(f"Impossible de lire {db_path} : {exc}")
     finally:
         conn.close()
@@ -51,8 +55,7 @@ def main() -> None:
     results: dict = {"n_evaluated": len(merged)}
 
     if "true_category" in merged.columns:
-        from sklearn.metrics import (accuracy_score, f1_score,
-                                     precision_score, recall_score)
+        from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
         y_true = merged["true_category"].astype(str)
         y_pred = merged["pred_category"].astype(str)
         results["category"] = {
@@ -66,7 +69,7 @@ def main() -> None:
         }
 
     if "true_urgency" in merged.columns and merged["urgency"].notna().any():
-        from sklearn.metrics import (f1_score, precision_score, recall_score)
+        from sklearn.metrics import f1_score, precision_score, recall_score
         mask = merged["true_urgency"].notna() & merged["urgency"].notna()
         y_true = merged.loc[mask, "true_urgency"].astype(str)
         y_pred = merged.loc[mask, "urgency"].astype(str)

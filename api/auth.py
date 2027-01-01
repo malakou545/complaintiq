@@ -124,7 +124,8 @@ def create_user(username: str, password: str, role: str = "client") -> dict:
 
 
 def _row_to_user(row: sqlite3.Row) -> dict:
-    return {k: row[k] for k in row.keys()}
+    keys = row.keys()
+    return {k: row[k] for k in keys}
 
 
 def get_user(username: str) -> dict | None:
