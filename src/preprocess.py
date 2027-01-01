@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 # Regex de secours si Presidio n'est pas disponible (e-mails, téléphones, IBAN, cartes).
 _FALLBACK_PATTERNS = {
@@ -19,7 +22,7 @@ _FALLBACK_PATTERNS = {
 def _get_anonymizer():
     """Construit un anonymizer Presidio avec entities par défaut + regex fallback."""
     try:
-        from presidio_analyzer import AnalyzerEngine, PatternRecognizer, Pattern
+        from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
         from presidio_anonymizer import AnonymizerEngine
 
         analyzer = AnalyzerEngine()
@@ -31,6 +34,7 @@ def _get_anonymizer():
             analyzer.registry.add_recognizer(recognizer)
         return analyzer, AnonymizerEngine()
     except Exception:
+        log.exception("Presidio indisponible, anonymisation désactivée")
         return None, None
 
 
@@ -72,6 +76,7 @@ def anonymize_text(text: str, analyzer=None, anonymizer=None) -> tuple[str, list
         )
         return anonymized.text, sorted({r.entity_type for r in results})
     except Exception:
+        log.exception("anonymisation impossible sur un texte")
         return text, []
 
 

@@ -17,7 +17,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.classify import BaselineClassifier, evaluate_classifier, prepare_labels
-from src.evaluate import split_train_val_test, log_eval_to_mlflow, evaluate_dummy_baseline
+from src.evaluate import evaluate_dummy_baseline, split_train_val_test
 from src.loader import load_complaints
 from src.preprocess import preprocess
 

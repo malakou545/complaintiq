@@ -14,6 +14,7 @@ Usage : python scripts/fetch_cfpb.py [--n 5000] [--out data/raw/cfpb_complaints.
 from __future__ import annotations
 
 import argparse
+import logging
 import random
 import sys
 import time
@@ -21,6 +22,8 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+
+log = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -66,7 +69,7 @@ def main() -> None:
     rng = random.Random(args.seed)
     n_pages = (args.n + PAGE - 1) // PAGE
     # offsets aléatoires sans recouvrement approximatif
-    offsets = sorted(rng.sample(range(0, TOTAL_ROWS - PAGE), n_pages))
+    offsets = sorted(rng.sample(range(TOTAL_ROWS - PAGE), n_pages))
 
     print(f"Échantillonnage de {args.n} réclamations CFPB "
           f"({n_pages} pages de {PAGE})…")
@@ -75,6 +78,7 @@ def main() -> None:
         try:
             rows.extend(fetch_page(off))
         except Exception as exc:
+            log.exception("page %d/%d (offset %d) en échec", i + 1, n_pages, off)
             print(f"  page {i + 1}/{n_pages} (offset {off}) : {exc} — ignorée")
         if (i + 1) % 10 == 0:
             print(f"  {i + 1}/{n_pages} pages, {len(rows)} lignes…")

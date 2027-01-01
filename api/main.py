@@ -13,27 +13,31 @@ Persistance : SQLite (prédictions + version du modèle utilisée).
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Annotated
 
 import joblib
-import pandas as pd
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
+from pydantic import BaseModel, Field
 
-from api import auth, db as store
+from api import auth
+from api import db as store
 
 SEED = 42
 DB_PATH = Path(os.getenv("PREDICTIONS_DB", "data/processed/predictions.db"))
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "models"))
 MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "complaintiq-classifier")
 API_KEY = os.getenv("PREDICTION_API_KEY", "")
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- store SQLite
 
@@ -120,8 +124,8 @@ def _load_from_mlflow() -> bool:
         holder.version = f"mlflow-v{mv.version}"
         holder.source = "mlflow-registry"
         return True
-    except Exception as exc:
-        print(f"[warn] chargement registry impossible : {exc}")
+    except Exception:
+        log.exception("chargement registry impossible")
         return False
 
 
@@ -294,7 +298,7 @@ def login(creds: CredentialsIn) -> dict:
 
 
 @app.get("/auth/me")
-def me(user: dict = Depends(current_user)) -> dict:
+def me(user: Annotated[dict, Depends(current_user)]) -> dict:
     return _public_user(user)
 
 
@@ -305,7 +309,7 @@ class PasswordIn(BaseModel):
 
 @app.post("/auth/password")
 def change_password(body: PasswordIn,
-                    user: dict = Depends(current_user)) -> dict:
+                    user: Annotated[dict, Depends(current_user)]) -> dict:
     try:
         auth.change_password(user["username"], body.old_password,
                              body.new_password)
@@ -331,7 +335,8 @@ class RoleIn(BaseModel):
 
 @app.post("/admin/users/{user_id}/status")
 def admin_set_status(user_id: str, body: StatusIn,
-                     actor: dict = Depends(require_role("admin"))) -> dict:
+                     actor: Annotated[dict, Depends(require_role("admin"))]
+                     ) -> dict:
     try:
         user = auth.set_user_status(actor, user_id, body.status)
     except ValueError as exc:
@@ -341,7 +346,8 @@ def admin_set_status(user_id: str, body: StatusIn,
 
 @app.post("/admin/users/{user_id}/role")
 def admin_set_role(user_id: str, body: RoleIn,
-                   actor: dict = Depends(require_role("admin"))) -> dict:
+                   actor: Annotated[dict, Depends(require_role("admin"))]
+                   ) -> dict:
     try:
         user = auth.set_user_role(actor, user_id, body.role)
     except ValueError as exc:
@@ -400,7 +406,7 @@ CONFIDENCE_THRESHOLD = 0.6
 
 
 @app.post("/analyze", dependencies=[Depends(require_auth)])
-def analyze(file: UploadFile = File(...)) -> dict:
+def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 
     Étapes : chargement (alias colonnes) → anonymisation PII → catégorisation
@@ -442,6 +448,7 @@ def analyze(file: UploadFile = File(...)) -> dict:
             except Exception:
                 # Une seule classe ou données insuffisantes : pas de
                 # catégorisation, le reste du pipeline continue.
+                log.exception("catégorisation impossible, ignorée")
                 df["pred_category"] = None
                 df["category_confidence"] = None
                 df["needs_review"] = False
@@ -476,7 +483,8 @@ def analyze(file: UploadFile = File(...)) -> dict:
             prio = compute_theme_priorities(
                 df, topic_col="topic_id", urgency_col="urgency", date_col="date")
             prio_rows = prio.to_dict(orient="records")
-        except Exception as exc:
+        except Exception:
+            log.exception("clustering thématique impossible, ignoré")
             df["topic_id"] = -1
             df["topic_label"] = "Non classé"
             df["topic_keywords"] = ""

@@ -6,16 +6,16 @@ Sauvegarde les résultats en JSON/CSV dans ``data/processed/evaluation/``.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-from sklearn.metrics import (confusion_matrix, f1_score, precision_score,
-                             recall_score)
+from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 from sklearn.model_selection import train_test_split
 
-from .classify import (BaselineClassifier, TransformerClassifier,
-                       evaluate_classifier, prepare_labels)
+from .classify import BaselineClassifier, TransformerClassifier, evaluate_classifier, prepare_labels
+
+log = logging.getLogger(__name__)
 
 SEED = 42
 
@@ -90,6 +90,7 @@ def log_eval_to_mlflow(results: dict, params: dict | None = None,
                         mlflow.log_metric(f"{prefix}.log_loss", m["log_loss"])
             return mlflow.active_run().info.run_id
     except Exception:
+        log.exception("MLflow indisponible, métriques non loguées")
         return None
 
 
@@ -138,6 +139,7 @@ def run_classification_eval(df: pd.DataFrame, text_col: str = "clean_text",
             results["transformer"] = evaluate_classifier(test["label"].tolist(), tpreds, tprobs)
             clf.save(Path(out_dir) / "transformer_model")
         except Exception as exc:  # modèle indisponible / pas de GPU → baseline seule
+            log.exception("éval transformer impossible")
             results["transformer_error"] = str(exc)
 
     save_eval(results, out_dir)

@@ -83,11 +83,11 @@ def run_drift_report(reference: pd.DataFrame, current: pd.DataFrame,
     try:
         # evidently >=0.7 a déplacé l'API classique sous evidently.legacy
         try:
-            from evidently.legacy.report import Report
             from evidently.legacy.metric_preset import DataDriftPreset
+            from evidently.legacy.report import Report
         except ImportError:
-            from evidently.report import Report
             from evidently.metric_preset import DataDriftPreset
+            from evidently.report import Report
     except ImportError:
         summary = _fallback_drift(ref_feat, cur_feat)
         summary.update({"n_reference": len(ref_feat), "n_current": len(cur_feat)})
