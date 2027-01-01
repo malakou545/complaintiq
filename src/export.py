@@ -41,7 +41,6 @@ def export_word(df: pd.DataFrame, path: str | Path,
                 eval_results: dict | None = None) -> Path:
     """Génère un rapport Word de synthèse."""
     from docx import Document
-    from docx.shared import Pt
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

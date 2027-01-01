@@ -1,13 +1,11 @@
-import numpy as np
 import pandas as pd
 import pytest
 
 from src.classify import BaselineClassifier, evaluate_classifier, prepare_labels
-from src.urgency import (UrgencyModel, make_annotation_file, rule_based_score,
-                         score_to_level)
+from src.loader import InvalidFileError, find_column
 from src.priority import compute_theme_priorities
 from src.recommend import parse_response
-from src.loader import InvalidFileError, find_column
+from src.urgency import UrgencyModel, make_annotation_file, rule_based_score, score_to_level
 
 
 def _synthetic_df(n=120):
@@ -95,7 +93,7 @@ def test_parse_response_validates_ids():
 
 
 def test_parse_response_invalid_json():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         parse_response("not json at all", set())
 
 

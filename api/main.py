@@ -13,27 +13,31 @@ Persistance : SQLite (prédictions + version du modèle utilisée).
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Annotated
 
 import joblib
-import pandas as pd
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
+from pydantic import BaseModel, Field
 
-from api import auth, db as store
+from api import auth
+from api import db as store
 
 SEED = 42
 DB_PATH = Path(os.getenv("PREDICTIONS_DB", "data/processed/predictions.db"))
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "models"))
 MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "complaintiq-classifier")
 API_KEY = os.getenv("PREDICTION_API_KEY", "")
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- store SQLite
 
@@ -120,8 +124,8 @@ def _load_from_mlflow() -> bool:
         holder.version = f"mlflow-v{mv.version}"
         holder.source = "mlflow-registry"
         return True
-    except Exception as exc:
-        print(f"[warn] chargement registry impossible : {exc}")
+    except Exception:
+        log.exception("chargement registry impossible")
         return False
 
 
@@ -294,7 +298,7 @@ def login(creds: CredentialsIn) -> dict:
 
 
 @app.get("/auth/me")
-def me(user: dict = Depends(current_user)) -> dict:
+def me(user: Annotated[dict, Depends(current_user)]) -> dict:
     return _public_user(user)
 
 
@@ -305,7 +309,7 @@ class PasswordIn(BaseModel):
 
 @app.post("/auth/password")
 def change_password(body: PasswordIn,
-                    user: dict = Depends(current_user)) -> dict:
+                    user: Annotated[dict, Depends(current_user)]) -> dict:
     try:
         auth.change_password(user["username"], body.old_password,
                              body.new_password)
@@ -331,7 +335,8 @@ class RoleIn(BaseModel):
 
 @app.post("/admin/users/{user_id}/status")
 def admin_set_status(user_id: str, body: StatusIn,
-                     actor: dict = Depends(require_role("admin"))) -> dict:
+                     actor: Annotated[dict, Depends(require_role("admin"))]
+                     ) -> dict:
     try:
         user = auth.set_user_status(actor, user_id, body.status)
     except ValueError as exc:
@@ -341,7 +346,8 @@ def admin_set_status(user_id: str, body: StatusIn,
 
 @app.post("/admin/users/{user_id}/role")
 def admin_set_role(user_id: str, body: RoleIn,
-                   actor: dict = Depends(require_role("admin"))) -> dict:
+                   actor: Annotated[dict, Depends(require_role("admin"))]
+                   ) -> dict:
     try:
         user = auth.set_user_role(actor, user_id, body.role)
     except ValueError as exc:
@@ -370,14 +376,16 @@ def _anonymize(text: str) -> str:
     """Anonymise le texte (Presidio) avec anonymizer mis en cache."""
     global _PII_ANONYMIZER
     try:
-        from src.preprocess import anonymize_text, _get_anonymizer
+        from src.preprocess import _get_anonymizer, anonymize_text
         if _PII_ANONYMIZER is None:
             try:
                 _PII_ANONYMIZER = _get_anonymizer()
             except Exception:
+                log.exception("initialisation anonymizer impossible")
                 _PII_ANONYMIZER = (None, None)
         return anonymize_text(text, *_PII_ANONYMIZER)[0]
     except Exception:
+        log.exception("anonymisation impossible, texte brut conservé")
         return text
 
 
@@ -411,9 +419,9 @@ def _get_complaint_for(user: dict, cid: str) -> dict:
 
 
 @app.post("/complaints")
-async def create_complaint(subject: str = Form(...), text: str = Form(...),
-                           file: UploadFile | None = File(None),
-                           user: dict = Depends(require_role())) -> dict:
+async def create_complaint(subject: Annotated[str, Form(...)], text: Annotated[str, Form(...)],
+                           user: Annotated[dict, Depends(require_role())],
+                           file: Annotated[UploadFile | None, File()] = None) -> dict:
     subject, text = subject.strip(), text.strip()
     if not subject or len(subject) > 200:
         raise HTTPException(400, "Objet requis (200 caractères max)")
@@ -433,7 +441,7 @@ async def create_complaint(subject: str = Form(...), text: str = Form(...),
             confidence = round(float(proba.max()), 4)
             category = list(holder.pipeline.classes_)[i]
         except Exception:
-            pass
+            log.exception("catégorisation impossible à la soumission")
 
     c = store.create_complaint(
         user["id"], text, subject=subject, anonymized_text=anonymized,
@@ -455,13 +463,13 @@ async def create_complaint(subject: str = Form(...), text: str = Form(...),
 
 
 @app.get("/complaints/mine")
-def my_complaints(user: dict = Depends(require_role())) -> dict:
+def my_complaints(user: Annotated[dict, Depends(require_role())]) -> dict:
     rows = store.list_complaints(user_id=user["id"])
     return {"complaints": [_complaint_payload(c, user) for c in rows]}
 
 
 @app.get("/complaints")
-def all_complaints(user: dict = Depends(require_role(*TICKET_STAFF))
+def all_complaints(user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
                    ) -> dict:
     rows = store.list_complaints(by_urgency=True)
     return {"complaints": [_complaint_payload(c, user) for c in rows]}
@@ -474,7 +482,7 @@ class MessageIn(BaseModel):
 
 @app.post("/complaints/{cid}/messages")
 def reply_to_complaint(cid: str, body: MessageIn,
-                        user: dict = Depends(require_role())) -> dict:
+                        user: Annotated[dict, Depends(require_role())]) -> dict:
     c = _get_complaint_for(user, cid)
     if c["status"] == "closed":
         raise HTTPException(400, "Réclamation close — impossible de répondre")
@@ -493,7 +501,7 @@ class StatusChangeIn(BaseModel):
 
 @app.post("/complaints/{cid}/status")
 def change_status(cid: str, body: StatusChangeIn,
-                  user: dict = Depends(require_role(*TICKET_STAFF))
+                  user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
                   ) -> dict:
     c = store.get_complaint(cid)
     if not c:
@@ -513,7 +521,7 @@ class CategoryIn(BaseModel):
 
 @app.post("/complaints/{cid}/category")
 def correct_category(cid: str, body: CategoryIn,
-                     user: dict = Depends(require_role(*TICKET_STAFF))
+                     user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
                      ) -> dict:
     c = store.get_complaint(cid)
     if not c:
@@ -531,7 +539,7 @@ class EscalateIn(BaseModel):
 
 @app.post("/complaints/{cid}/escalate")
 def escalate_complaint(cid: str, body: EscalateIn,
-                       user: dict = Depends(require_role(*TICKET_STAFF))
+                       user: Annotated[dict, Depends(require_role(*TICKET_STAFF))]
                        ) -> dict:
     c = store.get_complaint(cid)
     if not c:
@@ -549,7 +557,7 @@ class RatingIn(BaseModel):
 
 @app.post("/complaints/{cid}/rating")
 def rate_reply(cid: str, body: RatingIn,
-               user: dict = Depends(require_role("client"))
+               user: Annotated[dict, Depends(require_role("client"))]
                ) -> dict:
     c = store.get_complaint(cid)
     if not c or c["user_id"] != user["id"]:
@@ -569,7 +577,7 @@ def rate_reply(cid: str, body: RatingIn,
 
 @app.get("/complaints/{cid}")
 def complaint_detail(cid: str,
-                     user: dict = Depends(require_role())) -> dict:
+                     user: Annotated[dict, Depends(require_role())]) -> dict:
     c = _get_complaint_for(user, cid)
     return {
         "complaint": _complaint_payload(c, user),
@@ -627,7 +635,7 @@ def generate_draft(cid: str,
 
 @app.get("/complaints/{cid}/attachment")
 def download_attachment(cid: str,
-                        user: dict = Depends(require_role())):
+                        user: Annotated[dict, Depends(require_role())]):
     c = _get_complaint_for(user, cid)
     path = c.get("attachment_path")
     if not path or not Path(path).exists():
@@ -681,7 +689,7 @@ CONFIDENCE_THRESHOLD = 0.6
 
 
 @app.post("/analyze", dependencies=[Depends(require_auth)])
-def analyze(file: UploadFile = File(...)) -> dict:
+def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 
     Étapes : chargement (alias colonnes) → anonymisation PII → catégorisation
@@ -723,6 +731,7 @@ def analyze(file: UploadFile = File(...)) -> dict:
             except Exception:
                 # Une seule classe ou données insuffisantes : pas de
                 # catégorisation, le reste du pipeline continue.
+                log.exception("catégorisation impossible, ignorée")
                 df["pred_category"] = None
                 df["category_confidence"] = None
                 df["needs_review"] = False
@@ -757,7 +766,8 @@ def analyze(file: UploadFile = File(...)) -> dict:
             prio = compute_theme_priorities(
                 df, topic_col="topic_id", urgency_col="urgency", date_col="date")
             prio_rows = prio.to_dict(orient="records")
-        except Exception as exc:
+        except Exception:
+            log.exception("clustering thématique impossible, ignoré")
             df["topic_id"] = -1
             df["topic_label"] = "Non classé"
             df["topic_keywords"] = ""

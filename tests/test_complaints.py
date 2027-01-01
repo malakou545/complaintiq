@@ -17,8 +17,9 @@ os.environ.setdefault("ATTACHMENTS_DIR", str(_tmp / "c_attachments"))
 os.environ.setdefault("JWT_SECRET", "test-secret-complaints")
 os.environ.setdefault("PREDICTIONS_DB", str(_tmp / "c_pred.db"))
 
-from api import auth, db as store  # noqa: E402
-from api.main import app  # noqa: E402
+from api import auth
+from api import db as store
+from api.main import app
 
 
 @pytest.fixture(scope="module", autouse=True)

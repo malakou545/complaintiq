@@ -13,15 +13,17 @@ Providers supportés (par ordre de priorité) :
 from __future__ import annotations
 
 import json
+import logging
 import os
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 
 import pandas as pd
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError
 
 load_dotenv()
+
+log = logging.getLogger(__name__)
 
 MAX_EXAMPLES_PER_CALL = 12
 MAX_CHARS_PER_COMPLAINT = 1200
@@ -261,6 +263,7 @@ def generate_recommendations(themes: list, df: pd.DataFrame | None = None,
             report.recommendation = rec
             report.raw_response = raw
         except Exception as exc:
+            log.exception("recommandation LLM impossible pour le thème %s", theme.label)
             report.error = str(exc)
         reports.append(report)
     return reports

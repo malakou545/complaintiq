@@ -29,7 +29,7 @@ KEYWORD_WEIGHTS = {
     "violat": 2, "illegal": 2,
 }
 
-DURATION_RE = re.compile(r"\b(?:for|since|over|past)\s+(\d{1,3})\s+(day|week|month|year)s?\b", re.I)
+DURATION_RE = re.compile(r"\b(?:for|since|over|past)\s+(\d{1,3})\s+(day|week|month|year)s?\b", re.IGNORECASE)
 AMOUNT_RE = re.compile(r"\$\s?([\d,]+(?:\.\d{1,2})?)\b")
 
 # Seuils de montée en urgence
@@ -111,7 +111,7 @@ class UrgencyModel:
         self.classes_: np.ndarray | None = None
         self.trained = False
 
-    def fit(self, texts: list[str] | pd.Series, labels: list[str] | pd.Series) -> "UrgencyModel":
+    def fit(self, texts: list[str] | pd.Series, labels: list[str] | pd.Series) -> UrgencyModel:
         """Entraîne sur des labels 'high'/'medium'/'low'."""
         labels = [str(l).lower().strip() for l in labels]
         bad = set(labels) - set(URGENCY_LEVELS)
@@ -154,7 +154,7 @@ class UrgencyModel:
         import joblib
         joblib.dump(self.pipeline, path)
 
-    def load(self, path: str) -> "UrgencyModel":
+    def load(self, path: str) -> UrgencyModel:
         import joblib
         self.pipeline = joblib.load(path)
         self.classes_ = self.pipeline.classes_
