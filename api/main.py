@@ -116,7 +116,10 @@ def _load_from_mlflow() -> bool:
             return False
         mv = max(versions, key=lambda v: int(v.version))
         src = Path(mv.source)
-        if src.exists():
+        local = _local_artifact_path(src)
+        if local is not None:
+            holder.pipeline = joblib.load(local)
+        elif src.exists():
             holder.pipeline = joblib.load(src)
         else:
             holder.pipeline = joblib.load(
@@ -129,9 +132,27 @@ def _load_from_mlflow() -> bool:
         return False
 
 
+def _local_artifact_path(src: Path) -> Path | None:
+    """Traduit une source d'artefact enregistrée dans le conteneur
+    (``/mlruns/...``) vers le store fichier local ``mlruns/``.
+
+    Les versions enregistrées via docker-compose portent des chemins
+    absolus Linux ; sur l'hôte (Windows/macOS) ou dans un autre
+    conteneur, ``mlruns/<exp>/<run>/artifacts/...`` est la même arborescence
+    remontée par le volume. Retourne None si ``src`` n'est pas un chemin
+    ``/mlruns/`` ou si le fichier local est absent.
+    """
+    s = str(src).replace("\\", "/")
+    if not s.startswith("/mlruns/"):
+        return None
+    candidate = Path("mlruns") / s[len("/mlruns/"):]
+    return candidate if candidate.exists() else None
+
+
 def _load_local() -> bool:
-    """Repli : charge le dernier modèle.joblib présent dans models/."""
-    candidates = sorted(MODEL_DIR.rglob("model.joblib"))
+    """Repli : charge le model.joblib le plus récent de models/."""
+    candidates = sorted(MODEL_DIR.rglob("model.joblib"),
+                        key=lambda p: p.stat().st_mtime)
     if not candidates:
         return False
     holder.pipeline = joblib.load(candidates[-1])

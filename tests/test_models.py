@@ -158,6 +158,25 @@ def test_eval_split_is_fixed():
     assert [models.is_test_row(r) for r in shuffled] == list(reversed(first))
 
 
+def test_local_artifact_path_remaps_container_source(tmp_path, monkeypatch):
+    """Les sources '/mlruns/...' (enregistrées dans le conteneur) sont
+    traduites vers le store fichier local 'mlruns/' du projet."""
+    from api import main as api_main
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "mlruns" / "1" / "run1" / "artifacts" / "classifier" / "model.joblib"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"x")
+    got = api_main._local_artifact_path(
+        Path("/mlruns/1/run1/artifacts/classifier/model.joblib"))
+    assert got is not None and got.resolve() == target.resolve()
+    # absent localement → None (repli download_artifacts)
+    assert api_main._local_artifact_path(
+        Path("/mlruns/1/runX/artifacts/model.joblib")) is None
+    # source non-/mlruns → None
+    assert api_main._local_artifact_path(Path("C:/data/model.joblib")) is None
+    assert api_main._local_artifact_path(Path("models/x/model.joblib")) is None
+
+
 def test_promotion_requires_force_when_unverifiable(client, actors):
     """Promouvoir vers Production une version non évaluable → 409 avec
     raisons ; force=true bypasse le garde-fou (503/200 ensuite)."""
