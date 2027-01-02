@@ -266,6 +266,14 @@ def health() -> dict:
             "model_version": holder.version}
 
 
+@app.get("/samples/demo_reclamations.csv")
+def demo_csv() -> FileResponse:
+    """CSV fictif de démonstration pour la page d'analyse."""
+    p = Path(__file__).resolve().parents[1] / "samples" / "demo_reclamations.csv"
+    return FileResponse(p, media_type="text/csv",
+                        filename="demo_reclamations.csv")
+
+
 @app.get("/model")
 def model_info() -> dict:
     return {"version": holder.version, "source": holder.source,
@@ -852,13 +860,369 @@ MAX_ANALYZE_ROWS = 2000
 CONFIDENCE_THRESHOLD = 0.6
 
 
-@app.post("/analyze", dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
-def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
+ANALYZE_ROLES = ("agent", "manager", "ds")  # admin et client : pas d'import
+
+
+def _run_analysis(tmp_path: str, filename: str) -> dict:
+    """Pipeline complet : charge, anonymise, catégorise, score, clusterise.
+
+    Retourne rows/themes/has_labels/rejected — les vues par rôle sont
+    construites ensuite par ``_analyze_view``.
+    """
+    from src.loader import load_complaints_detailed
+    from src.preprocess import preprocess
+    from src.urgency import rule_based_score, score_to_level
+
+    df, rejected = load_complaints_detailed(tmp_path)
+    if len(df) > MAX_ANALYZE_ROWS:
+        df = df.head(MAX_ANALYZE_ROWS)
+
+    df = preprocess(df, anonymize=True)
+
+    # --- catégorisation (si labels 'issue' présents) ---
+    has_labels = "issue" in df.columns
+    if has_labels:
+        try:
+            from src.classify import BaselineClassifier, prepare_labels
+            labeled = prepare_labels(df, label_col="issue")
+            labeled = labeled[labeled["label"] != "Other"]
+            clf = BaselineClassifier().fit(
+                labeled["clean_text"], labeled["label"])
+            preds = clf.predict(df["clean_text"], threshold=CONFIDENCE_THRESHOLD)
+            df["pred_category"] = [p.label for p in preds]
+            df["category_confidence"] = [round(p.confidence, 4) for p in preds]
+            df["needs_review"] = [p.review for p in preds]
+        except Exception:
+            # Une seule classe ou données insuffisantes : pas de
+            # catégorisation, le reste du pipeline continue.
+            log.exception("catégorisation impossible, ignorée")
+            df["pred_category"] = None
+            df["category_confidence"] = None
+            df["needs_review"] = False
+    else:
+        df["pred_category"] = None
+        df["category_confidence"] = None
+        df["needs_review"] = False
+
+    # --- urgence (moteur de règles, explicable) ---
+    urg = df["clean_text"].map(rule_based_score)
+    df["urgency"] = [score_to_level(s) for s, _ in urg]
+    df["urgency_score"] = [round(s, 2) for s, _ in urg]
+    df["urgency_reasons"] = ["; ".join(r) for _, r in urg]
+
+    # --- clustering thématique ---
+    topics = []
+    prio_rows = []
+    try:
+        from src.cluster import TopicClusterer
+        from src.priority import compute_theme_priorities
+
+        clusterer = TopicClusterer(min_topic_size=10)
+        topics = clusterer.fit_transform(
+            df["clean_text"].tolist(), df=df, n_examples=3)
+        df["topic_id"] = clusterer.topic_assignments
+        label_map = {t.topic_id: t.label for t in topics}
+        kw_map = {t.topic_id: t.keywords for t in topics}
+        df["topic_label"] = df["topic_id"].map(label_map)
+        df["topic_keywords"] = df["topic_id"].map(
+            lambda t: ", ".join(kw_map.get(t, [])))
+
+        prio = compute_theme_priorities(
+            df, topic_col="topic_id", urgency_col="urgency", date_col="date")
+        prio_rows = prio.to_dict(orient="records")
+    except Exception:
+        log.exception("clustering thématique impossible, ignoré")
+        df["topic_id"] = -1
+        df["topic_label"] = "Non classé"
+        df["topic_keywords"] = ""
+
+    rows = []
+    for _, r in df.iterrows():
+        rows.append({
+            "id": r["id"],
+            "text": str(r["text"])[:500],
+            "clean_text": str(r["clean_text"])[:500],
+            "product": r.get("product"),
+            "pred_category": r["pred_category"],
+            "category_confidence": r["category_confidence"],
+            "needs_review": bool(r["needs_review"]),
+            "urgency": r["urgency"],
+            "urgency_score": r["urgency_score"],
+            "urgency_reasons": r["urgency_reasons"],
+            "topic_id": int(r["topic_id"]),
+            "topic_label": r["topic_label"],
+            "topic_keywords": r["topic_keywords"],
+            "pii_types": list(r.get("pii_types", [])),
+        })
+
+    theme_objs = []
+    for t in topics:
+        pr = next((p for p in prio_rows if int(p["topic_id"]) == t.topic_id), {})
+        theme_objs.append({
+            "topic_id": t.topic_id,
+            "label": t.label,
+            "keywords": t.keywords,
+            "size": t.size,
+            "examples": t.examples,
+            "priority_score": pr.get("priority_score"),
+            "frequency": pr.get("frequency"),
+            "mean_urgency_w": pr.get("mean_urgency_w"),
+            "trend_ratio": pr.get("trend_ratio"),
+        })
+    theme_objs.sort(key=lambda t: (t["priority_score"] or 0), reverse=True)
+
+    return {"rows": rows, "themes": theme_objs, "has_labels": has_labels,
+            "n_rows": len(df), "rejected": rejected, "file": filename,
+            "pipeline": "kmeans-tfidf" if topics else "none"}
+
+
+def _analysis_aggregates(res: dict) -> dict:
+    """Agrégats manager : volumes, catégories, urgences, confiance."""
+    rows = res["rows"]
+    n = max(len(rows), 1)
+    by_cat: dict[str, int] = {}
+    by_urg: dict[str, int] = {}
+    confs, needs, high, pii = [], 0, 0, {}
+    for r in rows:
+        cat = r.get("pred_category") or "Non classée"
+        by_cat[cat] = by_cat.get(cat, 0) + 1
+        urg = r.get("urgency") or "inconnue"
+        by_urg[urg] = by_urg.get(urg, 0) + 1
+        if r.get("urgency") == "high":
+            high += 1
+        if r.get("needs_review"):
+            needs += 1
+        cf = r.get("category_confidence")
+        if isinstance(cf, (int, float)):
+            confs.append(cf)
+        for p in (r.get("pii_types") or []):
+            pii[p] = pii.get(p, 0) + 1
+    top_cat = max(by_cat.items(), key=lambda kv: kv[1]) if by_cat else (None, 0)
+    return {
+        "total": len(rows), "n_rejected": len(res["rejected"]),
+        "needs_review": needs, "high_urgency": high,
+        "high_urgency_pct": round(100 * high / n, 1),
+        "mean_confidence": round(sum(confs) / len(confs), 3) if confs else None,
+        "top_category": top_cat[0], "top_category_count": top_cat[1],
+        "by_category": sorted(
+            ({"category": k, "count": v} for k, v in by_cat.items()),
+            key=lambda x: -x["count"]),
+        "by_urgency": sorted(
+            ({"urgency": k, "count": v} for k, v in by_urg.items()),
+            key=lambda x: -x["count"]),
+        "pii_types": sorted(
+            ({"type": k, "count": v} for k, v in pii.items()),
+            key=lambda x: -x["count"]),
+    }
+
+
+def _analysis_actions(agg: dict, themes: list) -> list[str]:
+    """3 actions conseillées déduites des chiffres (aucune invention)."""
+    acts = []
+    if agg["top_category"] and agg["top_category"] != "Non classée":
+        acts.append(
+            f"« {agg['top_category']} » est la catégorie la plus fréquente "
+            f"({agg['top_category_count']} cas) — prévoyez des agents "
+            "formés sur ce sujet.")
+    if agg["high_urgency_pct"] >= 20:
+        acts.append(
+            f"{agg['high_urgency_pct']} % des réclamations sont urgentes — "
+            "renforcez la première ligne de traitement.")
+    if agg["needs_review"]:
+        acts.append(
+            f"{agg['needs_review']} prédictions sous le seuil de confiance "
+            "— prévoyez une relecture humaine avant traitement.")
+    top = next((t for t in themes
+                if t.get("topic_id", -1) != -1 and t.get("label")), None)
+    if top:
+        acts.append(
+            f"Le thème « {top['label']} » domine ce fichier — priorité "
+            "aux agents spécialisés sur ce sujet.")
+    if not acts:
+        acts.append("Volume faible ou données hétérogènes — "
+                    "poursuivre le suivi standard.")
+    return acts[:3]
+
+
+def _file_drift(rows: list[dict]) -> dict:
+    """Dérive entre le fichier analysé et l'historique anonymisé.
+
+    Aucun texte n'est renvoyé — uniquement des métriques agrégées.
+    """
+    try:
+        import pandas as pd
+
+        from scripts.monitor_drift import run_drift_report
+
+        ref = [r["text"] for r in store.anonymized_samples(500)
+               if r.get("text")]
+        cur = [r["clean_text"] for r in rows if r.get("clean_text")][:500]
+        if len(ref) < 20 or len(cur) < 10:
+            return {"available": False,
+                    "reason": "Historique ou fichier trop petit pour "
+                              "la comparaison"}
+        df_ref = pd.DataFrame({
+            "clean_text": ref,
+            "product": [r.get("category") or "Inconnue"
+                        for r in store.anonymized_samples(500)
+                        if r.get("text")][:len(ref)]})
+        df_cur = pd.DataFrame({
+            "clean_text": cur,
+            "product": [r.get("product") or "Inconnu" for r in rows
+                        if r.get("clean_text")][:len(cur)]})
+        out_dir = Path(tempfile.mkdtemp(prefix="ciq_filedrift_"))
+        summary = run_drift_report(df_ref, df_cur, out_dir=out_dir)
+        summary.pop("report_html", None)
+        return {"available": True, **summary}
+    except Exception:
+        log.exception("dérive fichier impossible")
+        return {"available": False, "reason": "Moteur de dérive indisponible"}
+
+
+def _analyze_view(res: dict, role: str) -> dict:
+    """Vue JSON du résultat d'analyse adaptée au rôle."""
+    base = {
+        "file": res["file"], "n_rows": res["n_rows"],
+        "n_rejected": len(res["rejected"]),
+        "rejected": res["rejected"][:50],
+        "model_loaded": holder.pipeline is not None,
+        "has_labels": res["has_labels"], "pipeline": res["pipeline"],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    rows, themes = res["rows"], res["themes"]
+
+    if role == "agent":
+        priority = sorted(rows, key=lambda r: (r.get("urgency_score")
+                                               or -1), reverse=True)[:200]
+        keys = ("id", "text", "product", "pred_category",
+                "category_confidence", "needs_review", "urgency",
+                "urgency_score", "urgency_reasons", "topic_label")
+        return {**base, "priority": [{k: r.get(k) for k in keys}
+                                     for r in priority]}
+
+    if role == "manager":
+        agg = _analysis_aggregates(res)
+        theme_pub = [{k: t.get(k) for k in
+                      ("topic_id", "label", "keywords", "size",
+                       "priority_score", "frequency", "mean_urgency_w",
+                       "trend_ratio")} for t in themes]
+        return {**base, "summary": agg, "themes": theme_pub,
+                "actions": _analysis_actions(agg, themes)}
+
+    # data scientist : qualité + dérive, jamais de texte brut
+    confs = [r["category_confidence"] for r in rows
+             if isinstance(r.get("category_confidence"), (int, float))]
+    word_counts = [len((r.get("clean_text") or "").split()) for r in rows]
+    pii: dict[str, int] = {}
+    for r in rows:
+        for p in (r.get("pii_types") or []):
+            pii[p] = pii.get(p, 0) + 1
+    quality = {
+        "n_rows": len(rows), "n_rejected": len(res["rejected"]),
+        "rejected_reasons": _analysis_aggregates(res)["n_rejected"],
+        "mean_words": round(sum(word_counts) / len(word_counts), 1)
+        if word_counts else 0,
+        "mean_confidence": round(sum(confs) / len(confs), 3) if confs else None,
+        "min_confidence": round(min(confs), 3) if confs else None,
+        "pct_needs_review": round(
+            100 * sum(1 for r in rows if r.get("needs_review"))
+            / max(len(rows), 1), 1),
+        "has_labels": res["has_labels"],
+        "pii_types": sorted(({"type": k, "count": v}
+                             for k, v in pii.items()),
+                            key=lambda x: -x["count"]),
+    }
+    return {**base, "quality": quality, "drift": _file_drift(rows)}
+
+
+def _analysis_pdf(res: dict) -> bytes:
+    """PDF d'analyse (matplotlib) — agrégats uniquement, aucune PII."""
+    import io
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    agg = _analysis_aggregates(res)
+    fig, axes = plt.subplots(2, 2, figsize=(11, 8))
+    fig.suptitle(f"ComplaintIQ — analyse du fichier {res['file']}",
+                 fontsize=13, fontweight="bold")
+
+    ax = axes[0][0]
+    ax.axis("off")
+    lines = [
+        f"Lignes analysées : {res['n_rows']}",
+        f"Lignes rejetées : {len(res['rejected'])}",
+        f"À relire (confiance faible) : {agg['needs_review']}",
+        (f"Urgence haute : {agg['high_urgency']} "
+         f"({agg['high_urgency_pct']} %)"),
+        f"Confiance moyenne : "
+        f"{agg['mean_confidence']}" if agg["mean_confidence"] is not None
+        else "Confiance moyenne : —",
+        f"Catégorie principale : {agg['top_category'] or '—'}",
+    ]
+    ax.text(0.05, 0.95, "\n".join(lines), va="top", fontsize=10,
+            family="monospace")
+
+    ax = axes[0][1]
+    if agg["by_category"]:
+        cats = agg["by_category"][:8]
+        ax.barh([c["category"][:24] for c in cats][::-1],
+                [c["count"] for c in cats][::-1])
+        ax.set_title("Répartition par catégorie")
+    else:
+        ax.text(0.5, 0.5, "Aucune donnée", ha="center", va="center")
+        ax.set_title("Catégories")
+
+    ax = axes[1][0]
+    if agg["by_urgency"]:
+        order = ["high", "medium", "low"]
+        vals = {u["urgency"]: u["count"] for u in agg["by_urgency"]}
+        present = [u for u in order if u in vals] + \
+            [u for u in vals if u not in order]
+        ax.bar(present, [vals[u] for u in present],
+               color=["#ef4444", "#f59e0b", "#22d3ee", "#64748b"])
+        ax.set_title("Répartition par urgence")
+    else:
+        ax.text(0.5, 0.5, "Aucune donnée", ha="center", va="center")
+        ax.set_title("Urgence")
+
+    ax = axes[1][1]
+    ax.axis("off")
+    themes_txt = "Thèmes prioritaires :\n"
+    for t in res["themes"][:5]:
+        themes_txt += (f"• {t.get('label') or 'Thème ' + str(t.get('topic_id'))}"
+                       f" ({t.get('size', 0)} lignes)\n")
+    acts_txt = "\nActions conseillées :\n" + "\n".join(
+        f"{i + 1}. {a}" for i, a in enumerate(_analysis_actions(agg, res["themes"])))
+    ax.text(0.02, 0.95, themes_txt + "\n" + acts_txt, va="top", fontsize=9,
+            family="sans-serif")
+
+    buf = io.BytesIO()
+    fig.tight_layout()
+    fig.savefig(buf, format="pdf")
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def _analyze_upload(file, tmp_path: str) -> dict:
+    """Exécute le pipeline et convertit les erreurs en HTTPException."""
+    try:
+        return _run_analysis(tmp_path, file.filename or "upload")
+    except Exception as exc:
+        raise HTTPException(422, f"Analyse impossible : {exc}") from exc
+
+
+@app.post("/analyze")
+async def analyze(
+    file: Annotated[UploadFile, File(...)],
+    user: Annotated[dict, Depends(require_role(*ANALYZE_ROLES))],
+) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 
-    Étapes : chargement (alias colonnes) → anonymisation PII → catégorisation
-    (TF-IDF + logreg si labels présents) → urgence (règles) → clustering
-    thèmes (KMeans+TF-IDF, BERTopic si dispo) → scores de priorité.
+    La réponse est adaptée au rôle : file priorisée (agent), chiffres
+    clés + thèmes + actions (manager), qualité + dérive sans texte
+    (data scientist). Admin et client : pas d'accès.
     """
     suffix = Path(file.filename or "data.csv").suffix.lower()
     if suffix not in {".csv", ".xlsx", ".xls", ".json"}:
@@ -868,124 +1232,37 @@ def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
         tmp.write(file.file.read())
         tmp_path = tmp.name
     try:
-        from src.loader import load_complaints
-        from src.preprocess import preprocess
-        from src.urgency import rule_based_score, score_to_level
-
-        df = load_complaints(tmp_path)
-        if len(df) > MAX_ANALYZE_ROWS:
-            df = df.head(MAX_ANALYZE_ROWS)
-
-        df = preprocess(df, anonymize=True)
-
-        # --- catégorisation (si labels 'issue' présents) ---
-        has_labels = "issue" in df.columns
-        clf = None
-        if has_labels:
-            try:
-                from src.classify import BaselineClassifier, prepare_labels
-                labeled = prepare_labels(df, label_col="issue")
-                labeled = labeled[labeled["label"] != "Other"]
-                clf = BaselineClassifier().fit(
-                    labeled["clean_text"], labeled["label"])
-                preds = clf.predict(df["clean_text"], threshold=CONFIDENCE_THRESHOLD)
-                df["pred_category"] = [p.label for p in preds]
-                df["category_confidence"] = [round(p.confidence, 4) for p in preds]
-                df["needs_review"] = [p.review for p in preds]
-            except Exception:
-                # Une seule classe ou données insuffisantes : pas de
-                # catégorisation, le reste du pipeline continue.
-                log.exception("catégorisation impossible, ignorée")
-                df["pred_category"] = None
-                df["category_confidence"] = None
-                df["needs_review"] = False
-        else:
-            df["pred_category"] = None
-            df["category_confidence"] = None
-            df["needs_review"] = False
-
-        # --- urgence (moteur de règles, explicable) ---
-        urg = df["clean_text"].map(rule_based_score)
-        df["urgency"] = [score_to_level(s) for s, _ in urg]
-        df["urgency_score"] = [round(s, 2) for s, _ in urg]
-        df["urgency_reasons"] = ["; ".join(r) for _, r in urg]
-
-        # --- clustering thématique ---
-        topics = []
-        prio_rows = []
-        try:
-            from src.cluster import TopicClusterer
-            from src.priority import compute_theme_priorities
-
-            clusterer = TopicClusterer(min_topic_size=10)
-            topics = clusterer.fit_transform(
-                df["clean_text"].tolist(), df=df, n_examples=3)
-            df["topic_id"] = clusterer.topic_assignments
-            label_map = {t.topic_id: t.label for t in topics}
-            kw_map = {t.topic_id: t.keywords for t in topics}
-            df["topic_label"] = df["topic_id"].map(label_map)
-            df["topic_keywords"] = df["topic_id"].map(
-                lambda t: ", ".join(kw_map.get(t, [])))
-
-            prio = compute_theme_priorities(
-                df, topic_col="topic_id", urgency_col="urgency", date_col="date")
-            prio_rows = prio.to_dict(orient="records")
-        except Exception:
-            log.exception("clustering thématique impossible, ignoré")
-            df["topic_id"] = -1
-            df["topic_label"] = "Non classé"
-            df["topic_keywords"] = ""
-
-        # --- réponse ---
-        rows = []
-        for _, r in df.iterrows():
-            rows.append({
-                "id": r["id"],
-                "text": str(r["text"])[:500],
-                "clean_text": str(r["clean_text"])[:500],
-                "product": r.get("product"),
-                "pred_category": r["pred_category"],
-                "category_confidence": r["category_confidence"],
-                "needs_review": bool(r["needs_review"]),
-                "urgency": r["urgency"],
-                "urgency_score": r["urgency_score"],
-                "urgency_reasons": r["urgency_reasons"],
-                "topic_id": int(r["topic_id"]),
-                "topic_label": r["topic_label"],
-                "topic_keywords": r["topic_keywords"],
-                "pii_types": list(r.get("pii_types", [])),
-            })
-
-        theme_objs = []
-        for t in topics:
-            pr = next((p for p in prio_rows if int(p["topic_id"]) == t.topic_id), {})
-            theme_objs.append({
-                "topic_id": t.topic_id,
-                "label": t.label,
-                "keywords": t.keywords,
-                "size": t.size,
-                "examples": t.examples,
-                "priority_score": pr.get("priority_score"),
-                "frequency": pr.get("frequency"),
-                "mean_urgency_w": pr.get("mean_urgency_w"),
-                "trend_ratio": pr.get("trend_ratio"),
-            })
-        theme_objs.sort(key=lambda t: (t["priority_score"] or 0), reverse=True)
-
-        return {
-            "n_rows": len(df),
-            "file": file.filename,
-            "has_labels": has_labels,
-            "pipeline": "kmeans-tfidf" if topics else "none",
-            "rows": rows,
-            "themes": theme_objs,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-        }
-    except Exception as exc:
-        raise HTTPException(422, f"Analyse impossible : {exc}") from exc
+        res = _analyze_upload(file, tmp_path)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
+    auth.audit(user["id"], "analyze.file", file.filename or "-",
+               f"{res['n_rows']} lignes, rôle {user['role']}")
+    return _analyze_view(res, user["role"])
 
+
+@app.post("/analyze/report.pdf")
+async def analyze_report_pdf(
+    file: Annotated[UploadFile, File(...)],
+    user: Annotated[dict, Depends(require_role("manager"))],
+):
+    """Export PDF de l'analyse (manager) — agrégats, aucune PII."""
+    suffix = Path(file.filename or "data.csv").suffix.lower()
+    if suffix not in {".csv", ".xlsx", ".xls", ".json"}:
+        raise HTTPException(400, f"Format non supporté : {suffix}")
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(file.file.read())
+        tmp_path = tmp.name
+    try:
+        res = _analyze_upload(file, tmp_path)
+        pdf = _analysis_pdf(res)
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+    auth.audit(user["id"], "analyze.pdf", file.filename or "-", None)
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition":
+                 'attachment; filename="analyse_reclamations.pdf"'})
 
 @app.exception_handler(Exception)
 async def unhandled(request, exc):

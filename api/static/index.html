@@ -399,29 +399,12 @@
         <button class="ghost" id="btnSampleFile">Utiliser l'exemple CSV</button>
       </div>
       <div class="hint" id="fileHint" style="margin-top:10px"></div>
+      <pre id="filePreview" class="hint" style="display:none;margin-top:10px;padding:12px;border-radius:10px;background:var(--input-bg);overflow-x:auto;font-size:11px;line-height:1.5;max-height:180px"></pre>
+      <div class="hint" style="margin-top:8px">Pas de fichier sous la main ? <a href="/samples/demo_reclamations.csv" download style="color:var(--accent2)">Télécharger l'exemple CSV</a> (15 réclamations fictives).</div>
     </div>
 
     <div id="analysisOut" class="hidden">
-      <div class="stats" id="stats"></div>
-
-      <div class="section-title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-        Thèmes prioritaires</div>
-      <div class="themes" id="themes"></div>
-
-      <div class="section-title" style="justify-content:space-between">
-        <span style="display:flex;align-items:center;gap:10px">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-          Toutes les réclamations</span>
-        <button class="ghost" id="btnExportCsv" style="padding:7px 16px;font-size:12px">Exporter CSV</button>
-      </div>
-      <div class="filters">
-        <input type="text" id="fltText" placeholder="Filtrer par texte…" style="flex:1;min-width:190px">
-        <select id="fltCat"><option value="">Toutes catégories</option></select>
-        <select id="fltUrg"><option value="">Toutes urgences</option><option value="high">Haute</option><option value="medium">Moyenne</option><option value="low">Basse</option></select>
-        <label class="hint" style="display:flex;align-items:center;gap:7px;padding:0 6px"><input type="checkbox" id="fltReview" style="accent-color:var(--accent)"> À relire</label>
-      </div>
-      <div class="card" style="padding:10px"><div class="tablewrap"><div id="rowsTable"></div></div></div>
+      <div id="anBody"></div>
     </div>
   </section>
 
@@ -1065,113 +1048,183 @@ async function refreshStatus(){
 }
 
 /* ---------- analyse fichier ---------- */
-$('#fileInput').addEventListener('change', e=>{
-  const f=e.target.files[0];
+$('#fileInput').addEventListener('change', async e=>{
+  const f=e.target.files[0]; state.lastFile = f || null;
   $('#fileHint').textContent = f ? `${f.name} — ${(f.size/1024).toFixed(1)} Ko` : '';
+  const pv = $('#filePreview');
+  if(f && /\.csv$/i.test(f.name)){
+    try{
+      const txt = await f.text();
+      pv.textContent = txt.split('\n').slice(0,6).join('\n') + '\n…';
+      pv.style.display='block';
+    }catch{ pv.style.display='none'; }
+  }else pv.style.display='none';
 });
-$('#btnSampleFile').onclick = ()=>{ $('#fileHint').textContent="(exemple intégré côté client)"; runSampleAnalysis(); };
+$('#btnSampleFile').onclick = runSampleAnalysis;
+
+async function postAnalyze(file){
+  const fd = new FormData(); fd.append('file', file);
+  return api('/analyze',{method:'POST',body:fd});
+}
+
+async function runSampleAnalysis(){
+  hideMsgs();
+  const btn=$('#btnAnalyze'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Analyse en cours…';
+  try{
+    const blob = await fetch('/samples/demo_reclamations.csv').then(r=>r.blob());
+    const file = new File([blob],'demo_reclamations.csv',{type:'text/csv'});
+    state.lastFile = file;
+    $('#fileHint').textContent = 'demo_reclamations.csv — exemple fourni';
+    const d = await postAnalyze(file);
+    state.lastAnalysis=d; renderAnalysis(d);
+    showOk(`Exemple analysé : ${d.n_rows} réclamations exploitées.`);
+  }catch(e){ showErr(e.message); }
+  btn.disabled=false; btn.textContent='Lancer l\'analyse';
+}
 
 $('#btnAnalyze').onclick = async ()=>{
   hideMsgs();
-  const f = $('#fileInput').files[0];
+  const f = state.lastFile;
   if(!f){ showErr("Choisis un fichier CSV, XLSX ou JSON d'abord (ou « Utiliser l'exemple CSV »)."); return; }
-  const fd = new FormData(); fd.append('file', f);
   const btn=$('#btnAnalyze'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Pipeline en cours…';
   try{
-    const d = await api('/analyze',{method:'POST',body:fd});
+    const d = await postAnalyze(f);
     state.lastAnalysis = d;
     renderAnalysis(d);
-    showOk(`Analyse terminée : ${d.n_rows} réclamations, ${d.themes.length} thèmes.`);
+    showOk(`Analyse terminée : ${d.n_rows} réclamations analysées${d.n_rejected?`, ${d.n_rejected} ligne(s) rejetée(s)`:''}.`);
   }catch(e){ showErr(e.message); }
-  btn.disabled=false; btn.textContent='Lancer l\'analyse complète';
+  btn.disabled=false; btn.textContent='Lancer l\'analyse';
 };
 
-// Exemple CSV généré côté client (aucun fichier nécessaire)
-async function runSampleAnalysis(){
-  hideMsgs();
-  const btn=$('#btnAnalyze'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Pipeline en cours…';
-  const csv = ["Date received,Product,Issue,Company,Consumer complaint narrative,State",
-    ...Array.from({length:60},(_,i)=>{
-      const t=["fraudulent charge on my card, hiring a lawyer","duplicate charge of $89 on my statement","escrow account not funded for 8 months, $12000 missing","collection agency calls 8 times a day, harassment","question about my monthly account fees","mortgage payment debited twice, bank refuses refund","identity theft: loans taken in my name","wire transfer of $8000 never arrived after 15 days","overdraft fees $45/day for 3 weeks","ATM debited my account without dispensing cash"][i%10];
-      const p=["Credit card","Mortgage","Checking or savings account","Debt collection","Banking services","Money transfer"][i%6];
-      const issues=["Fraud","Billing dispute","Funds availability","Harassment","Fees","Payment processing","Identity theft","Transfer delay","Overdraft","ATM dispute"];
-      return `2025-11-${String(1+i%28).padStart(2,'0')},${p},${issues[i%10]},Banque X,"${t}",IDF`;
-    })].join('\n');
-  const fd = new FormData();
-  fd.append('file', new Blob([csv],{type:'text/csv'}), 'exemple.csv');
-  try{
-    const d = await api('/analyze',{method:'POST',body:fd});
-    state.lastAnalysis=d; renderAnalysis(d);
-    showOk(`Exemple analysé : ${d.n_rows} réclamations, ${d.themes.length} thèmes.`);
-  }catch(e){ showErr(e.message); }
-  btn.disabled=false; btn.textContent='Lancer l\'analyse complète';
+/* ---------- rendu par rôle ---------- */
+function hbar(label, count, max, color){
+  const pct = max ? Math.round(100*count/max) : 0;
+  return `<div class="hbar-row"><span class="hbar-label" title="${esc(label)}">${esc(label)}</span>
+    <span class="hbar-track"><span class="hbar-fill" style="display:block;width:${pct}%;background:${color||'var(--accent)'}"></span></span>
+    <span class="hbar-val">${count}</span></div>`;
 }
 
 function renderAnalysis(d){
   $('#analysisOut').classList.remove('hidden');
-  const high = d.rows.filter(r=>r.urgency==='high').length;
-  const review = d.rows.filter(r=>r.needs_review).length;
-  $('#stats').innerHTML = `
-    <div class="stat"><b>${d.n_rows}</b><span>réclamations</span></div>
-    <div class="stat"><b>${d.themes.length}</b><span>thèmes</span></div>
-    <div class="stat"><b>${high}</b><span>urgence haute</span></div>
-    <div class="stat"><b>${review}</b><span>à relire</span></div>
-    <div class="stat"><b>${esc(d.pipeline)}</b><span>clustering</span></div>`;
-
-  $('#themes').innerHTML = d.themes.map((t,i)=>`
-    <div class="theme" style="animation-delay:${i*0.06}s">
-      <h3>${t.topic_id===-1?'Non classé':esc(t.label||('Thème '+t.topic_id))}</h3>
-      <div class="kw">${(t.keywords||[]).slice(0,8).map(k=>`<span>${esc(k)}</span>`).join('')}</div>
-      <div class="conf">${t.size||0} réclamations · urgence moy. ${(t.mean_urgency_w||0).toFixed(1)} · tendance ×${(t.trend_ratio||1).toFixed(2)}</div>
-      <div class="prio-row">Priorité <span class="bar prio" style="width:120px"><i style="width:${Math.round((t.priority_score||0)*100)}%"></i></span> ${(t.priority_score||0).toFixed(3)}</div>
-      ${(t.examples||[]).slice(0,2).map(e=>`<div class="ex">« ${esc((e.text||'').slice(0,140))} »</div>`).join('')}
-    </div>`).join('') || '<div class="empty">Aucun thème.</div>';
-
-  const cats = [...new Set(d.rows.map(r=>r.pred_category).filter(Boolean))].sort();
-  $('#fltCat').innerHTML = '<option value="">Toutes catégories</option>'+cats.map(c=>`<option>${esc(c)}</option>`).join('');
-  state.rows = d.rows;
-  renderRows();
+  let html = '';
+  if(!d.model_loaded)
+    html += `<div class="card" style="border-color:var(--medium);margin-bottom:14px"><b>⚠ Aucun modèle de catégorisation MLflow n'est chargé.</b>
+      <div class="hint" style="margin-top:6px">Les catégories affichées proviennent de l'apprentissage sur les étiquettes du fichier lui-même — pas du modèle de production. Entraînez et promouvez un modèle depuis la page Modèles.</div></div>`;
+  if(d.n_rejected)
+    html += `<div class="hint" style="margin-bottom:12px">${d.n_rejected} ligne(s) rejetée(s) — texte vide ou manquant :
+      ${d.rejected.slice(0,5).map(r=>`ligne ${r.row}`).join(', ')}${d.n_rejected>5?'…':''}</div>`;
+  if(state.role==='agent') html += anAgent(d);
+  else if(state.role==='manager') html += anManager(d);
+  else html += anDs(d);
+  $('#anBody').innerHTML = html;
+  $('#btnAnPdf')?.addEventListener('click', exportAnalysisPdf);
 }
 
-function renderRows(){
-  const d = state.lastAnalysis; if(!d) return;
-  const q = ($('#fltText').value||'').toLowerCase();
-  const cat = $('#fltCat').value, urg = $('#fltUrg').value, rev = $('#fltReview').checked;
-  const rows = d.rows.filter(r=>
-    (!q || (r.text||'').toLowerCase().includes(q) || (r.clean_text||'').toLowerCase().includes(q)) &&
-    (!cat || r.pred_category===cat) && (!urg || r.urgency===urg) &&
-    (!rev || r.needs_review));
-  $('#rowsTable').innerHTML = rows.length ? `<table><thead><tr>
-      <th>ID</th><th>Texte</th><th>Produit</th><th>Catégorie</th><th>Confiance</th><th>Urgence</th><th>Thème</th><th>PII</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr>
-      <td class="conf">${esc(r.id)}</td>
-      <td class="txt" title="${esc(r.clean_text||r.text)}">${esc(r.text)}${r.needs_review?' <span class="review">À RELIRE</span>':''}</td>
-      <td class="conf">${esc(r.product||'')}</td>
-      <td><span class="chip">${esc(r.pred_category||'—')}</span></td>
-      <td>${r.category_confidence!=null?confBar(r.category_confidence):'—'}</td>
-      <td>${urgBadge(r.urgency)}${r.urgency_score?`<div class="conf">score ${r.urgency_score}</div>`:''}</td>
-      <td class="conf" title="${esc(r.topic_keywords)}">${r.topic_id===-1?'—':esc(r.topic_label||r.topic_id)}</td>
-      <td class="conf">${(r.pii_types||[]).length?esc([...new Set(r.pii_types)].join(', ')):'—'}</td>
-    </tr>`).join('')+'</tbody></table>'
-    : '<div class="empty">Aucune ligne ne correspond aux filtres.</div>';
+function anAgent(d){
+  const rows = d.priority||[];
+  return `<div class="card">
+    <h2>À traiter en premier <span class="hint" style="font-weight:400">— trié par urgence décroissante</span></h2>
+    ${rows.length?`<div class="tablewrap"><table><thead><tr>
+      <th>ID</th><th>Produit</th><th>Catégorie</th><th>Urgence</th><th>Raison</th><th>Texte</th></tr></thead><tbody>`+
+      rows.map(r=>`<tr>
+        <td class="conf">${esc(r.id)}</td>
+        <td class="conf">${esc(r.product||'—')}</td>
+        <td><span class="chip">${esc(r.pred_category||'—')}</span></td>
+        <td>${urgBadge(r.urgency)}${r.urgency_score?`<div class="conf">${r.urgency_score}</div>`:''}</td>
+        <td class="conf" style="max-width:220px">${esc((r.urgency_reasons||'').split(';')[0]||'—')}</td>
+        <td class="txt" title="${esc(r.text)}">${esc((r.text||'').slice(0,90))}${r.needs_review?' <span class="review">À RELIRE</span>':''}</td>
+      </tr>`).join('')+'</tbody></table></div>'
+      :'<div class="empty">Aucune ligne à traiter.</div>'}
+    <div class="hint" style="margin-top:10px">${rows.length} ligne(s) affichée(s) sur ${d.n_rows} — les plus urgentes d'abord.</div>
+  </div>`;
 }
-['fltText','fltCat','fltUrg','fltReview'].forEach(id=>$('#'+id).addEventListener('input',renderRows));
 
-$('#btnExportCsv').onclick = ()=>{
-  const d = state.lastAnalysis; if(!d) return;
-  const head = ['id','text','clean_text','product','pred_category','category_confidence','needs_review','urgency','urgency_score','urgency_reasons','topic_id','topic_label','topic_keywords','pii_types'];
-  const escCsv = v => `"${String(v??'').replace(/"/g,'""')}"`;
-  const lines = [head.join(',')];
-  for (const r of d.rows) {
-    lines.push(head.map(h => escCsv(Array.isArray(r[h]) ? r[h].join('|') : r[h])).join(','));
-  }
-  const csv = lines.join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
-  a.download = (d.file||'analyse').replace(/\.\w+$/,'')+'_resultats.csv';
-  a.click();
-};
+function anManager(d){
+  const s = d.summary||{}, themes = d.themes||[];
+  const maxCat = Math.max(1,...(s.by_category||[]).map(c=>c.count));
+  const maxUrg = Math.max(1,...(s.by_urgency||[]).map(c=>c.count));
+  const urgOrder = ['high','medium','low'];
+  const urgSorted = [...(s.by_urgency||[])].sort((a,b)=>urgOrder.indexOf(a.urgency)-urgOrder.indexOf(b.urgency));
+  const urgColor = {high:'#ef4444',medium:'#f59e0b',low:'#22d3ee'};
+  const topCat = (s.by_category||[])[0];
+  const catTakeaway = topCat
+    ? `« ${topCat.category} » revient le plus souvent (${topCat.count} fois) — prévoyez des agents formés sur ce sujet.`
+    : 'Aucune catégorie dominante — les sujets sont répartis.';
+  const urgTakeaway = s.high_urgency_pct>=20
+    ? `${s.high_urgency_pct} % des réclamations sont urgentes — la première ligne de traitement doit être réactive.`
+    : `Seulement ${s.high_urgency_pct} % de cas urgents — la charge est majoritairement standard.`;
+  return `
+  <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+    <div class="stat"><b>${s.total??d.n_rows}</b><span>lignes analysées</span></div>
+    <div class="stat"><b>${s.needs_review??0}</b><span>à relire</span></div>
+    <div class="stat"><b>${s.high_urgency??0}</b><span>urgence haute</span></div>
+    <div class="stat"><b>${s.mean_confidence??'—'}</b><span>confiance moy.</span></div>
+    <div class="stat"><b>${d.n_rejected}</b><span>lignes rejetées</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr 1fr">
+    <div class="card"><h2>Par catégorie</h2>
+      <div class="hbars">${(s.by_category||[]).slice(0,8).map(c=>hbar(c.category,c.count,maxCat)).join('')||'<div class="empty">—</div>'}</div>
+      <div class="hint" style="margin-top:10px">${esc(catTakeaway)}</div></div>
+    <div class="card"><h2>Par urgence</h2>
+      <div class="hbars">${urgSorted.map(u=>hbar(u.urgency==='high'?'Haute':u.urgency==='medium'?'Moyenne':'Basse',u.count,maxUrg,urgColor[u.urgency])).join('')||'<div class="empty">—</div>'}</div>
+      <div class="hint" style="margin-top:10px">${esc(urgTakeaway)}</div></div>
+  </div>
+  <div class="card"><h2>Thèmes prioritaires</h2>
+    ${themes.length?themes.slice(0,5).map((t,i)=>`
+      <div class="row" style="margin:0 0 8px;justify-content:space-between">
+        <span>${t.topic_id===-1?'Non classé':esc(t.label||('Thème '+t.topic_id))}</span>
+        <span class="conf">${t.size||0} lignes · urgence moy. ${(t.mean_urgency_w||0).toFixed(1)}</span></div>`).join('')
+    :'<div class="empty">Aucun thème détecté (clustering indisponible ou fichier trop petit).</div>'}
+    <div class="hint" style="margin-top:8px">Le premier thème concentre l'essentiel des réclamations — c'est là qu'il faut concentrer les efforts.</div>
+  </div>
+  <div class="card"><h2>Actions conseillées</h2>
+    <ol style="margin:0;padding-left:20px;line-height:2">${(d.actions||[]).map(a=>`<li>${esc(a)}</li>`).join('')}</ol>
+    <div class="row" style="margin-top:14px"><button class="ghost mini" id="btnAnPdf">⬇ Exporter le rapport PDF</button></div>
+  </div>`;
+}
 
+function anDs(d){
+  const q = d.quality||{}, dr = d.drift||{};
+  const driftTxt = dr.available===false ? esc(dr.reason||'indisponible')
+    : dr.drift_detected ? `⚠ Dérive détectée sur ${ (dr.drifted_columns||[]).length } colonne(s) — le fichier diffère de l'historique.`
+    : '✓ Aucune dérive détectée par rapport à l\'historique.';
+  return `
+  <div class="grid" style="grid-template-columns:1fr 1fr">
+    <div class="card"><h2>Qualité du fichier</h2>
+      <div class="stats" style="grid-template-columns:1fr 1fr">
+        <div class="stat"><b>${q.n_rows??'—'}</b><span>lignes analysées</span></div>
+        <div class="stat"><b>${q.n_rejected??'—'}</b><span>rejetées</span></div>
+        <div class="stat"><b>${q.mean_words??'—'}</b><span>mots / ligne (moy.)</span></div>
+        <div class="stat"><b>${q.pct_needs_review??'—'} %</b><span>à relire</span></div>
+        <div class="stat"><b>${q.mean_confidence??'—'}</b><span>confiance moy.</span></div>
+        <div class="stat"><b>${q.min_confidence??'—'}</b><span>confiance min.</span></div>
+      </div>
+      <div class="hint" style="margin-top:10px">${q.has_labels?'Le fichier contient des étiquettes « Problème » — le modèle s\'est entraîné dessus.':'Pas de colonne « Problème » : aucune catégorisation possible, seules l\'urgence et les thèmes sont calculés.'}</div>
+      ${(q.pii_types||[]).length?`<div class="hint" style="margin-top:8px">PII détectées : ${q.pii_types.map(p=>`${esc(p.type)} (${p.count})`).join(', ')}</div>`:''}
+    </div>
+    <div class="card"><h2>Dérive vs historique</h2>
+      <p style="font-size:14px;line-height:1.6">${driftTxt}</p>
+      ${dr.available?`<div class="hint" style="margin-top:8px">Comparaison : ${dr.n_current} lignes du fichier vs ${dr.n_reference} exemples anonymisés en base. Seules des métriques agrégées sont calculées — aucun texte brut n'est exposé.</div>`:''}
+    </div>
+  </div>`;
+}
+
+async function exportAnalysisPdf(){
+  const f = state.lastFile;
+  if(!f){ showErr('Aucun fichier analysé.'); return; }
+  const btn = $('#btnAnPdf'); if(btn){ btn.disabled=true; btn.textContent='Génération…'; }
+  try{
+    const fd = new FormData(); fd.append('file', f);
+    const r = await fetch('/analyze/report.pdf',{method:'POST',
+      headers:{Authorization:`Bearer ${state.token}`}, body:fd});
+    if(!r.ok){ const t=await r.text(); throw new Error(t||`Erreur ${r.status}`); }
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download='analyse_reclamations.pdf'; a.click();
+    showOk('Rapport PDF généré.');
+  }catch(e){ showErr(e.message); }
+  if(btn){ btn.disabled=false; btn.textContent='⬇ Exporter le rapport PDF'; }
+}
 /* ---------- prédictions rapides ---------- */
 function lines(){ return $('#input').value.split('\n').map(s=>s.trim()).filter(Boolean); }
 $('#input').addEventListener('input', ()=>{ $('#lineCount').textContent = `${lines().length} réclamation(s)`; });
@@ -1703,7 +1756,16 @@ async function loadModeles(){
       return;
     }
     const versions = d.versions || [];
-    out.innerHTML = versions.length ? `<div class="tablewrap"><table>
+    const legend = `<div class="card" style="margin-bottom:12px">
+      <h2>Comment lire ces chiffres</h2>
+      <p style="font-size:13px;line-height:1.7;margin:0">
+      <b>F1 macro</b> : score global de 0 à 1 qui combine précision et rappel, calculé pour chaque catégorie puis moyenné — plus il est proche de 1, mieux le modèle classe. « base » = le modèle trivial qui répond toujours la catégorie la plus fréquente ; si le F1 du modèle n'est pas nettement au-dessus, il n'apporte rien.
+      <b>Dérive</b> : quand les réclamations récentes diffèrent des données d'entraînement (nouveaux sujets, ton différent), les prédictions deviennent moins fiables — un réentraînement est alors conseillé.<br>
+      <b>Avant de promouvoir</b> : comparez le F1 macro sur le même jeu de test, vérifiez l'absence de dérive, et exigez au moins 30 exemples de test ; sinon la promotion est bloquée (409).</p></div>`;
+    const noProd = !versions.some(v=>v.stage==='Production');
+    out.innerHTML = legend
+      + (noProd ? '<div class="card" style="margin-bottom:12px;border-color:var(--medium)"><b>⚠ Aucun modèle n\'est en production.</b><div class="hint" style="margin-top:6px">Les prédictions en ligne tombent sur le classifieur de secours — performance moindre. Réentraînez puis promouvez une version.</div></div>' : '')
+      + (versions.length ? `<div class="tablewrap"><table>
       <tr><th>Version</th><th>Stage</th><th>F1 macro</th><th>Précision</th><th>Rappel</th><th>Run</th><th>Actions</th></tr>
       ${versions.map(v=>{
         const m = v.metrics||{};
@@ -1719,7 +1781,7 @@ async function loadModeles(){
               <button class="ghost mini" onclick="setStage('${esc(v.version)}','Archived')">Archiver</button></td>
         </tr>`;
       }).join('')}
-    </table></div>` : '<div class="empty">Aucune version enregistrée — lance un réentraînement ou scripts/register_model.py.</div>';
+    </table></div>` : '<div class="empty">Aucune version enregistrée — lance un réentraînement ou scripts/register_model.py.</div>');
   }catch(e){ out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -1757,9 +1819,10 @@ async function runDrift(){
     box.innerHTML = `<div class="card" style="margin-top:14px">
       <h2>Rapport de dérive <span class="conf">${d.n_reference} réf. / ${d.n_current} courant</span></h2>
       ${d.drift_detected
-        ? `<div class="review" style="margin-bottom:10px">⚠ Dérive détectée sur : ${cols||'—'}</div>`
-        : '<div class="hint" style="margin-bottom:10px">✓ Aucune dérive significative détectée.</div>'}
-      <div class="hint">Méthode : ${esc(d.method||'evidently')}</div>
+        ? `<div class="review" style="margin-bottom:10px">⚠ Dérive détectée sur : ${cols||'—'}</div>
+           <div class="hint" style="margin-bottom:10px">Les réclamations récentes ne ressemblent plus aux données d'entraînement sur ces colonnes — les prédictions peuvent être moins fiables. Envisagez un réentraînement.</div>`
+        : '<div class="hint" style="margin-bottom:10px">✓ Aucune dérive significative détectée — les données récentes ressemblent à celles d\'entraînement, le modèle reste fiable.</div>'}
+      <div class="hint">Méthode : ${esc(d.method||'evidently')} — ${d.n_reference} exemples de référence vs ${d.n_current} récents (features agrégées, aucun texte brut). Seules des métriques statistiques sont comparées.</div>
     </div>`;
   }catch(e){ box.innerHTML = `<div class="card" style="margin-top:14px"><div class="empty">${esc(e.message)}</div></div>`; }
 }
