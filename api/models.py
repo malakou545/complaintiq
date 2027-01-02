@@ -195,11 +195,18 @@ def retrain() -> dict:
         joblib.dump(clf.pipeline, local / "model.joblib")
         mlflow.log_artifacts(str(local), artifact_path="classifier")
         try:
-            info = mlflow.register_model(
-                f"runs:/{run.info.run_id}/classifier/model.joblib",
-                MODEL_NAME, await_registration_for=60)
-            version = info.version
-            _client().transition_model_version_stage(
+            # MLflow >= 3 : register_model exige un « logged model » ;
+            # create_model_version accepte l'URI d'artefact directement.
+            from src.mlflow_store import repatriate_artifacts
+            repatriate_artifacts(run.info.run_id)
+            client = _client()
+            artifact_uri = (f"{mlflow.get_artifact_uri()}"
+                            "/classifier/model.joblib")
+            mv = client.create_model_version(
+                name=MODEL_NAME, source=artifact_uri,
+                run_id=run.info.run_id)
+            version = mv.version
+            client.transition_model_version_stage(
                 name=MODEL_NAME, version=version, stage="Staging")
         except Exception:
             log.exception("enregistrement MLflow impossible")

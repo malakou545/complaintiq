@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from src.classify import BaselineClassifier, evaluate_classifier, prepare_labels
 from src.evaluate import evaluate_dummy_baseline, split_train_val_test
 from src.loader import load_complaints
+from src.mlflow_store import repatriate_artifacts
 from src.preprocess import preprocess
 
 MODEL_NAME = "complaintiq-classifier"
@@ -74,19 +75,24 @@ def main() -> None:
         pd.Series({"classes": clf.classes_.tolist()}).to_json(local / "classes.json")
         mlflow.log_artifacts(str(local), artifact_path="classifier")
 
-        # Enregistrement dans le Model Registry
-        model_info = mlflow.register_model(
-            f"runs:/{run.info.run_id}/classifier/model.joblib",
-            MODEL_NAME,
-            await_registration_for=60,
-        )
+        # Enregistrement dans le Model Registry.
+        # MLflow >= 3 : register_model n'accepte que les « logged models » ;
+        # pour un artefact brut on passe par create_model_version, avec la
+        # même convention de source '/mlruns/<exp>/<run>/artifacts/...' que
+        # les versions existantes.
+        repatriate_artifacts(run.info.run_id)
         client = mlflow.tracking.MlflowClient()
+        artifact_uri = (f"{mlflow.get_artifact_uri()}"
+                        "/classifier/model.joblib")
+        mv = client.create_model_version(
+            name=MODEL_NAME, source=artifact_uri,
+            run_id=run.info.run_id)
         client.transition_model_version_stage(
             name=MODEL_NAME,
-            version=model_info.version,
+            version=mv.version,
             stage="Staging",
         )
-        print(f"Modèle v{model_info.version} enregistré → stage Staging")
+        print(f"Modèle v{mv.version} enregistré → stage Staging")
         print(f"Run : {run.info.run_id} | F1 macro : {metrics['f1_macro']:.3f}")
 
 
