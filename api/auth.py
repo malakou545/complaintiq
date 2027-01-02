@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -35,6 +36,15 @@ ROLES = ("client", "agent", "manager", "ds", "admin")
 SELF_ROLES = ("client", "agent", "manager", "ds")  # choix à l'inscription
 STATUSES = ("active", "pending", "suspended")
 STAFF_ROLES = ("agent", "manager", "ds", "admin")
+
+# Profil client : identité de contact pour le traitement du dossier.
+# Jamais envoyé au LLM, aux logs, aux tableaux de bord ni au réentraînement.
+PROFILE_FIELDS = ("first_name", "last_name", "email", "phone", "city",
+                  "client_ref")
+PROFILE_REQUIRED = ("first_name", "last_name", "email", "phone", "city")
+_PROFILE_MAXLEN = {"first_name": 80, "last_name": 80, "email": 120,
+                   "phone": 30, "city": 100, "client_ref": 60}
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 _dev_warned = False
 
@@ -69,6 +79,11 @@ def _db() -> sqlite3.Connection:
     if "status" not in cols:
         conn.execute(
             "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+    # Migration : colonnes du profil client (NULL = non renseigné,
+    # les comptes existants restent valides).
+    for col in PROFILE_FIELDS:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -142,6 +157,43 @@ def get_user_by_id(user_id: str) -> dict | None:
         row = conn.execute(
             "SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     return _row_to_user(row) if row else None
+
+
+def profile_complete(user: dict) -> bool:
+    """True si les champs requis du profil client sont renseignés."""
+    return all((user.get(k) or "").strip() for k in PROFILE_REQUIRED)
+
+
+def public_profile(user: dict) -> dict:
+    """Sous-ensemble du profil exposable (client lui-même, agent, admin)."""
+    return {k: user.get(k) for k in PROFILE_FIELDS}
+
+
+def set_profile(user: dict, data: dict) -> dict:
+    """Met à jour le profil de ``user`` (champs fournis uniquement).
+
+    Valeurs vides → NULL. Lève ValueError sur format invalide.
+    Les valeurs ne sont jamais journalisées (PII).
+    """
+    updates = {}
+    for key, raw in data.items():
+        if key not in PROFILE_FIELDS or raw is None:
+            continue
+        value = str(raw).strip()[: _PROFILE_MAXLEN[key]]
+        if key == "email" and value and not _EMAIL_RE.match(value):
+            raise ValueError("Adresse e-mail invalide")
+        if key == "phone" and value and not re.fullmatch(
+                r"[+()\-.\d\s]{6,30}", value):
+            raise ValueError("Numéro de téléphone invalide")
+        updates[key] = value or None
+    if not updates:
+        raise ValueError("Aucun champ de profil fourni")
+    cols = ", ".join(f"{k}=?" for k in updates)
+    with _db() as conn:
+        conn.execute(f"UPDATE users SET {cols} WHERE id=?",
+                     (*updates.values(), user["id"]))
+    audit(user["id"], "profile.update", user["username"], None)
+    return get_user_by_id(user["id"])
 
 
 def list_users() -> list[dict]:

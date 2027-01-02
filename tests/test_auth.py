@@ -73,9 +73,15 @@ def test_short_password_rejected(client):
 
 
 def test_protected_with_jwt(client, token):
-    r = client.get("/predictions", headers={"Authorization": f"Bearer {token}"})
+    # /predictions est désormais réservé au staff ; /profile vérifie le
+    # JWT sur une route accessible à tout utilisateur actif.
+    r = client.get("/profile",
+                   headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
-    assert "predictions" in r.json()
+    assert "profile" in r.json()
+    r = client.get("/predictions",
+                   headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 403  # client ≠ staff
 
 
 def test_protected_with_api_key(client):

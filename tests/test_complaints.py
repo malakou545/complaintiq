@@ -89,7 +89,8 @@ def test_client_submit_complaint(client, actors):
     c = r.json()
     assert c["tracking"].startswith("CIQ-")
     assert c["status"] == "new"
-    assert c["urgency"] in ("low", "medium", "high")
+    # le client ne voit ni urgence ni score (réservé au staff)
+    assert c["urgency"] is None and c["urgency_score"] is None
     assert "category" in c  # None si aucun modèle chargé (CI sans models/)
     actors["complaint_id"] = c["id"]
 
@@ -270,7 +271,12 @@ def test_attachment_upload_download_rights(client, actors):
 def test_explanation_endpoint(client, actors):
     cid = actors["complaint_id"]
     hc = _hdr(actors["client"]["access_token"])
-    r = client.get(f"/complaints/{cid}/explanation", headers=hc)
+    # le client ne voit ni urgence ni score → explication staff uniquement
+    assert client.get(f"/complaints/{cid}/explanation",
+                      headers=hc).status_code == 403
+    # agent → 200
+    ha = _hdr(actors["agent"]["access_token"])
+    r = client.get(f"/complaints/{cid}/explanation", headers=ha)
     assert r.status_code == 200, r.text
     d = r.json()
     assert "category" in d and "urgency" in d
@@ -279,10 +285,6 @@ def test_explanation_endpoint(client, actors):
     # chaque mot a word + weight
     for w in d["top_words"]:
         assert "word" in w and "weight" in w
-    # agent aussi
-    ha = _hdr(actors["agent"]["access_token"])
-    assert client.get(f"/complaints/{cid}/explanation",
-                      headers=ha).status_code == 200
     # autre client → 403
     h2 = _hdr(actors["other"]["access_token"])
     assert client.get(f"/complaints/{cid}/explanation",
