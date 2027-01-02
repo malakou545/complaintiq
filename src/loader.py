@@ -48,20 +48,8 @@ class InvalidFileError(ValueError):
     """Fichier de réclamations invalide ou colonnes manquantes."""
 
 
-def load_complaints(path: str | Path) -> pd.DataFrame:
-    """Charge un fichier CSV, Excel (.xlsx) ou JSON de réclamations.
-
-    Normalise les colonnes en ``text``, ``product``, ``date`` (et ``issue``,
-    ``company`` si présents). Lève ``InvalidFileError`` si le texte ou le
-    produit est absent.
-
-    Args:
-        path: Chemin du fichier source.
-
-    Returns:
-        DataFrame normalisé avec une colonne ``id`` unique.
-    """
-    path = Path(path)
+def _read_and_rename(path: Path) -> pd.DataFrame:
+    """Lit le fichier et normalise les colonnes (sans filtrer les vides)."""
     suffix = path.suffix.lower()
     if suffix == ".csv":
         df = pd.read_csv(path)
@@ -94,13 +82,48 @@ def load_complaints(path: str | Path) -> pd.DataFrame:
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
     df["text"] = df["text"].fillna("").astype(str)
     df["product"] = df["product"].fillna("Unknown").astype(str)
-    df = df[df["text"].str.strip() != ""].copy()
+    return df
 
+
+def _finalize(df: pd.DataFrame) -> pd.DataFrame:
+    """Filtre les textes vides, attribue les id et réinitialise l'index."""
+    df = df[df["text"].str.strip() != ""].copy()
     if df.empty:
         raise InvalidFileError("Aucune réclamation exploitable (textes vides).")
-
     df.insert(0, "id", [f"CMP-{i:05d}" for i in range(len(df))])
     return df.reset_index(drop=True)
+
+
+def load_complaints(path: str | Path) -> pd.DataFrame:
+    """Charge un fichier CSV, Excel (.xlsx) ou JSON de réclamations.
+
+    Normalise les colonnes en ``text``, ``product``, ``date`` (et ``issue``,
+    ``company`` si présents). Lève ``InvalidFileError`` si le texte ou le
+    produit est absent.
+
+    Args:
+        path: Chemin du fichier source.
+
+    Returns:
+        DataFrame normalisé avec une colonne ``id`` unique.
+    """
+    return _finalize(_read_and_rename(Path(path)))
+
+
+def load_complaints_detailed(path: str | Path) -> tuple[pd.DataFrame, list[dict]]:
+    """Comme ``load_complaints`` + liste des lignes rejetées.
+
+    Returns:
+        ``(df, rejected)`` où ``rejected`` décrit chaque ligne écartée
+        (texte vide) avec son numéro dans le fichier et la raison.
+    """
+    raw = _read_and_rename(Path(path))
+    rejected = [
+        {"row": int(idx) + 2, "reason": "texte vide"}
+        for idx, t in enumerate(raw["text"].tolist())
+        if not str(t).strip()
+    ]
+    return _finalize(raw), rejected
 
 
 def sample_cfpb(n: int = 8000, seed: int = 42, products: list[str] | None = None) -> pd.DataFrame:
