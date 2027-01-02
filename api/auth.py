@@ -2,8 +2,8 @@
 
 - Mots de passe hashés avec bcrypt.
 - Tokens JWT signés (HS256) avec expiration configurable.
-- Secret via env ``JWT_SECRET`` ; en dev, repli sur une valeur par défaut
-  avec avertissement (à changer en production).
+- Secret via env ``JWT_SECRET`` — obligatoire : aucun secret de repli
+  (une valeur dev prévisible permettrait de forger des tokens admin).
 - Rôles : ``client``, ``agent``, ``manager``, ``ds``, ``admin``.
   À l'inscription, l'utilisateur choisit parmi client/agent/manager/ds ;
   ``admin`` n'est jamais auto-attribué. ``client`` est actif immédiatement,
@@ -46,18 +46,13 @@ _PROFILE_MAXLEN = {"first_name": 80, "last_name": 80, "email": 120,
                    "phone": 30, "city": 100, "client_ref": 60}
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-_dev_warned = False
-
-
 def _secret() -> str:
-    global _dev_warned
-    if JWT_SECRET:
-        return JWT_SECRET
-    if not _dev_warned:
-        print("[warn] JWT_SECRET non défini — utilisation d'un secret de dev "
-              "(définir JWT_SECRET en production)")
-        _dev_warned = True
-    return "complaintiq-dev-secret-change-me"
+    """Secret JWT — obligatoire, jamais de valeur de repli."""
+    if not JWT_SECRET:
+        raise RuntimeError(
+            "JWT_SECRET non défini : impossible de signer/vérifier "
+            "les tokens. Définissez-le dans l'environnement.")
+    return JWT_SECRET
 
 
 def _db() -> sqlite3.Connection:

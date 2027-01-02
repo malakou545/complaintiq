@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1   # évite la conversion /app → C:/Program Files/Git/app sous Git Bash
 REPO_W="$(pwd -W 2>/dev/null || pwd)"  # chemin Windows pour -v sous Git Bash
 
-API_KEY="${PREDICTION_API_KEY:-changeme}"
+API_KEY="${PREDICTION_API_KEY:?Définir PREDICTION_API_KEY dans .env}"
 export MLFLOW_TRACKING_URI="${MLFLOW_TRACKING_URI:-http://localhost:5000}"
 DATA="${1:-data/raw/sample.csv}"
 

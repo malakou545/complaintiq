@@ -56,3 +56,10 @@ feast_repo/data/online_store.db
 # MLflow local tracking DB (ne pas committer)
 mlflow.db
 mlflow.db/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+terraform/kind-kubeconfig.yaml
+terraform/*.tfstate*
+terraform/.terraform/

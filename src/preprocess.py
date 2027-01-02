@@ -28,24 +28,40 @@ _FALLBACK_PATTERNS = {
     ),
 }
 
-# Langues essayées pour le NER Presidio (fr en priorité : réclamations FR).
-_PRESIDIO_LANGS = ("fr", "en")
+# Modèles spaCy essayés pour le NER Presidio, dans l'ordre de préférence.
+# Le mapping langue → modèle est passé explicitement à NlpEngineProvider :
+# Presidio ne devine pas le modèle à partir de la langue.
+_PRESIDIO_MODELS = (
+    ("fr", "fr_core_news_md"),
+    ("en", "en_core_web_lg"),
+    ("en", "en_core_web_sm"),
+)
 
 
 def _get_anonymizer():
-    """Construit un anonymizer Presidio (fr puis en) + regex fallback."""
+    """Construit un anonymizer Presidio (fr de préférence) + regex fallback."""
     try:
         from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
+        from presidio_analyzer.nlp_engine import NlpEngineProvider
         from presidio_anonymizer import AnonymizerEngine
 
         analyzer, lang = None, None
-        for candidate in _PRESIDIO_LANGS:
+        for candidate_lang, model_name in _PRESIDIO_MODELS:
             try:
-                analyzer = AnalyzerEngine(language=candidate)
-                lang = candidate
+                provider = NlpEngineProvider(nlp_configuration={
+                    "nlp_engine_name": "spacy",
+                    "models": [{"lang_code": candidate_lang,
+                                "model_name": model_name}],
+                })
+                analyzer = AnalyzerEngine(
+                    supported_languages=[candidate_lang],
+                    nlp_engine=provider.create_engine())
+                lang = candidate_lang
                 break
             except Exception:
-                log.exception("Presidio langue '%s' indisponible", candidate)
+                log.exception(
+                    "Presidio indisponible (langue '%s', modèle '%s')",
+                    candidate_lang, model_name)
         if analyzer is None:
             return None, None
         analyzer._ciq_language = lang
@@ -85,14 +101,17 @@ def anonymize_text(text: str, analyzer=None, anonymizer=None) -> tuple[str, list
     if analyzer is not None:
         lang = getattr(analyzer, "_ciq_language", "en")
         try:
+            from presidio_anonymizer.entities.engine.operator_config import (
+                OperatorConfig,
+            )
             results = analyzer.analyze(
                 text=text, language=lang, score_threshold=0.4)
             if results:
                 anonymized = anonymizer.anonymize(
                     text=text,
                     analyzer_results=results,
-                    operators={"DEFAULT": {"type": "replace",
-                                           "new_value": "<REDACTED>"}},
+                    operators={"DEFAULT": OperatorConfig(
+                        "replace", {"new_value": "<REDACTED>"})},
                 )
                 text = anonymized.text
                 detected = sorted({r.entity_type for r in results})

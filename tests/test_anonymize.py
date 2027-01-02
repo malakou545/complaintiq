@@ -4,6 +4,8 @@ Presidio/spaCy (cas CI et image Docker sans modèle)."""
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.preprocess import anonymize_text
@@ -42,3 +44,23 @@ def test_no_pii_text_unchanged():
 def test_credit_card_masked():
     out, _ = anonymize_text("Ma carte 4111 1111 1111 1111 a été débitée.")
     assert "4111 1111 1111 1111" not in out
+
+
+def test_presidio_engine_masks_bare_name():
+    """Avec le vrai moteur Presidio + modèle spaCy français, un nom propre
+    SANS civilité (« Marie Dupont ») doit être masqué par le NER."""
+    pytest.importorskip("presidio_analyzer")
+    pytest.importorskip("presidio_anonymizer")
+    try:
+        import spacy
+        spacy.load("fr_core_news_md")
+    except (OSError, ImportError):
+        pytest.skip("modèle spaCy fr_core_news_md non installé")
+    from src.preprocess import _get_anonymizer
+    analyzer, anonymizer = _get_anonymizer()
+    assert analyzer is not None, "Presidio n'a pas démarré"
+    out, detected = anonymize_text(
+        "Mon nom est Marie Dupont et je conteste ce prélèvement.",
+        analyzer, anonymizer)
+    assert "Marie Dupont" not in out
+    assert "PERSON" in detected

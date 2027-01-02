@@ -73,22 +73,25 @@ provider "helm" {
 }
 
 # ---------------------------------------------------------------- manifests
-resource "kubernetes_namespace_v1" "complaintiq" {
-  metadata { name = "complaintiq" }
+# Les fichiers k8s/*.yaml sont multi-documents (---) : kubernetes_manifest
+# n'accepte qu'un manifeste unique par ressource. Pour un labo local, on
+# applique le dossier avec kubectl — idempotent et supporte le multi-doc.
+resource "null_resource" "k8s_manifests" {
+  triggers = {
+    manifests_hash = sha1(join("", [
+      for f in fileset(var.k8s_manifests, "*.yaml") :
+      filesha1("${var.k8s_manifests}/${f}")
+    ]))
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      kind get kubeconfig --name "${var.cluster_name}" > "${path.module}/kind-kubeconfig.yaml"
+      kubectl --kubeconfig "${path.module}/kind-kubeconfig.yaml" apply -f "${var.k8s_manifests}"
+    EOT
+  }
+
   depends_on = [null_resource.kind_cluster]
-}
-
-resource "kubernetes_manifest" "k8s" {
-  for_each = fileset(var.k8s_manifests, "*.yaml")
-
-  manifest = yamldecode(file("${var.k8s_manifests}/${each.value}"))
-  overrides = [
-    {
-      path  = ["metadata", "namespace"]
-      value = "complaintiq"
-    }
-  ]
-  depends_on = [kubernetes_namespace_v1.complaintiq]
 }
 
 # ------------------------------------------------- monitoring via Helm

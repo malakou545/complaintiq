@@ -16,6 +16,8 @@ TEXT_ALIASES = [
     "Complaint",
     "Narrative",
     "Description",
+    "Text",
+    "Texte",
     "Texte de la réclamation",
     "Reclamation",
     "Réclamation",
@@ -99,6 +101,10 @@ def load_complaints(path: str | Path) -> pd.DataFrame:
     if df.empty:
         raise InvalidFileError("Aucune réclamation exploitable (textes vides).")
 
+    # Un éventuel « id » fourni par le fichier est remplacé par nos ids
+    # internes CMP-XXXXX (référencés par les prédictions et tickets).
+    df = df.drop(columns=[c for c in df.columns
+                          if c.lower() == "id"], errors="ignore")
     df.insert(0, "id", [f"CMP-{i:05d}" for i in range(len(df))])
     return df.reset_index(drop=True)
 

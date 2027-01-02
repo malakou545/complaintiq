@@ -202,7 +202,9 @@ def current_user(
 def require_role(*roles: str):
     """Dépendance : JWT Bearer → utilisateur frais depuis la base.
 
-    - X-API-Key valide = accès machine, traité comme admin (scripts).
+    - X-API-Key valide = accès machine au rôle ``api`` : limité aux
+      endpoints ML explicitement autorisés (predict, predictions,
+      analyze) — jamais admin, tickets, analytics ni registry.
     - Compte pending/suspended → 403.
     - Rôle hors ``roles`` → 403.
     """
@@ -216,14 +218,17 @@ def require_role(*roles: str):
             if not user:
                 raise HTTPException(401, "Compte introuvable")
         elif API_KEY and x_api_key == API_KEY:
-            return {"id": "api-key", "username": "api-key",
-                    "role": "admin", "status": "active"}
+            user = {"id": "api-key", "username": "api-key",
+                    "role": "api", "status": "active"}
         else:
             raise HTTPException(401, "Authentification requise "
                                      "(Bearer JWT ou X-API-Key)")
         if user["status"] != "active":
             raise HTTPException(403, "Compte en attente de validation "
                                      "ou suspendu")
+        if user["role"] == "api" and "api" not in roles:
+            raise HTTPException(403, "Clé API : accès limité aux "
+                                     "endpoints ML autorisés")
         if roles and user["role"] not in roles:
             raise HTTPException(403, "Droits insuffisants pour cette ressource")
         return user
@@ -807,14 +812,14 @@ def model_stage(body: StageChangeIn,
     return out
 
 
-@app.get("/predictions", dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
+@app.get("/predictions", dependencies=[Depends(require_role(*auth.STAFF_ROLES, "api"))])
 def get_predictions(limit: int = 100) -> dict:
     return {"count": len(recent_predictions(limit)),
             "predictions": recent_predictions(limit)}
 
 
 @app.post("/predict", response_model=list[PredictionOut],
-          dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
+          dependencies=[Depends(require_role(*auth.STAFF_ROLES, "api"))])
 def predict(req: PredictRequest) -> list[PredictionOut]:
     if holder.pipeline is None:
         raise HTTPException(503, "Modèle non chargé")
@@ -852,7 +857,7 @@ MAX_ANALYZE_ROWS = 2000
 CONFIDENCE_THRESHOLD = 0.6
 
 
-@app.post("/analyze", dependencies=[Depends(require_role(*auth.STAFF_ROLES))])
+@app.post("/analyze", dependencies=[Depends(require_role(*auth.STAFF_ROLES, "api"))])
 def analyze(file: Annotated[UploadFile, File(...)]) -> dict:
     """Pipeline complet sur un fichier CSV/XLSX/JSON de réclamations.
 

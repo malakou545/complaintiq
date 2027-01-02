@@ -221,6 +221,32 @@ def test_change_password_requires_auth(client):
     assert r.status_code == 401
 
 
+def test_api_key_limited_to_ml_endpoints(client, monkeypatch):
+    """X-API-Key = rôle 'api' : endpoints ML autorisés, tout le reste 403."""
+    from api import main as api_main
+    monkeypatch.setattr(api_main, "API_KEY", "test-machine-key")
+    h = {"X-API-Key": "test-machine-key"}
+    # autorisé : endpoints ML
+    assert client.get("/predictions", headers=h).status_code == 200
+    # refusé : admin, tickets, analytics, modèles, auth
+    assert client.get("/admin/users", headers=h).status_code == 403
+    assert client.get("/complaints/mine", headers=h).status_code == 403
+    assert client.get("/analytics/dashboard", headers=h).status_code == 403
+    assert client.get("/models/versions", headers=h).status_code == 403
+    assert client.get("/auth/me", headers=h).status_code == 401
+    # mauvaise clé → 401
+    assert client.get("/predictions",
+                      headers={"X-API-Key": "wrong"}).status_code == 401
+
+
+def test_jwt_secret_required(monkeypatch):
+    """Sans JWT_SECRET, signer un token lève une erreur — pas de repli."""
+    from api import auth
+    monkeypatch.setattr(auth, "JWT_SECRET", "")
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        auth.create_token("nimporte")
+
+
 def test_admin_audit_forbidden_for_client(client, users):
     token = users["client"]["access_token"]
     assert client.get("/admin/audit",

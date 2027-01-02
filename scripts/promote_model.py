@@ -58,7 +58,7 @@ def promote(version: str | None, stage: str, client=None) -> None:
 
     client.transition_model_version_stage(
         MODEL_NAME, version, stage, archive_existing_versions=False)
-    print(f"Version {version} promue → {stage} (registry : {MODEL_NAME})")
+    print(f"Version {version} promue -> {stage} (registry : {MODEL_NAME})")
 
 
 def rollback(client=None) -> None:
@@ -81,7 +81,7 @@ def rollback(client=None) -> None:
     client.transition_model_version_stage(
         MODEL_NAME, target.version, "Production",
         archive_existing_versions=False)
-    print(f"Rollback : v{current.version} archivée → v{target.version} en Production")
+    print(f"Rollback : v{current.version} archivée -> v{target.version} en Production")
 
 
 def main() -> None:

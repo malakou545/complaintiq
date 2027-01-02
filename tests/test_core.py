@@ -112,6 +112,37 @@ def test_load_complaints_missing_column(tmp_path):
         load_complaints(p)
 
 
+def test_load_complaints_with_existing_id_column(tmp_path):
+    """Un CSV contenant déjà une colonne « id » ne doit pas planter :
+    elle est remplacée par les ids internes CMP-XXXXX."""
+    from src.loader import load_complaints
+    df = pd.DataFrame({
+        "id": ["ABC-1", "ABC-2"],
+        "Text": ["premier texte de réclamation", "second texte"],
+        "Product": ["Card", "Loan"],
+        "Date": ["2024-01-01", "2024-01-02"],
+    })
+    p = tmp_path / "avec_id.csv"
+    df.to_csv(p, index=False)
+    out = load_complaints(p)
+    assert list(out.columns).count("id") == 1
+    assert out["id"].tolist() == ["CMP-00000", "CMP-00001"]
+
+
+def test_load_complaints_text_column_alias(tmp_path):
+    """La colonne « Text » (anglaise) est acceptée comme texte."""
+    from src.loader import load_complaints
+    df = pd.DataFrame({
+        "Text": ["un texte de réclamation"],
+        "Product": ["Card"],
+        "Date": ["2024-01-01"],
+    })
+    p = tmp_path / "text_col.csv"
+    df.to_csv(p, index=False)
+    out = load_complaints(p)
+    assert len(out) == 1 and out.iloc[0]["text"] == "un texte de réclamation"
+
+
 def test_make_annotation_file(tmp_path):
     df = _synthetic_df(160)
     out = tmp_path / "ann.csv"

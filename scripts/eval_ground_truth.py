@@ -48,6 +48,10 @@ def main() -> None:
 
     labels = pd.read_csv(args.labels)
     preds = load_predictions(args.db)
+    # Les id peuvent être numériques dans le CSV de labels et texte dans
+    # la base de prédictions : on normalise tout en str avant le merge.
+    labels["id"] = labels["id"].astype(str).str.strip()
+    preds["id"] = preds["id"].astype(str).str.strip()
     merged = preds.merge(labels, on="id", how="inner")
     if merged.empty:
         sys.exit("Aucune correspondance entre prédictions et labels (vérifiez les id).")
@@ -91,7 +95,7 @@ def main() -> None:
         json.dump(results, f, indent=2, ensure_ascii=False)
     print(json.dumps(results, indent=2, ensure_ascii=False))
     print(f"\nSauvegardé : {out}")
-    print("Si f1_macro < seuil → relancer scripts/register_model.py puis "
+    print("Si f1_macro < seuil -> relancer scripts/register_model.py puis "
           "promote_model.py")
 
 

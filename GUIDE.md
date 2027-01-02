@@ -258,7 +258,7 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
   est actif immédiatement, les autres rôles restent `pending` jusqu'à
   validation admin. Permissions revérifiées en base à chaque requête
   (`require_role()`) — un changement de rôle/statut est effectif sans
-  re-login. `X-API-Key` = accès machine niveau admin (scripts).
+  re-login. `X-API-Key` = accès machine **limité** aux endpoints ML (`/predict`, `/predictions`, `/analyze`) — jamais admin.
 - **Admin** : `GET /admin/users`, `POST /admin/users/{id}/status`,
   `POST /admin/users/{id}/role`, `GET /admin/audit` — actions journalisées
   dans `audit_log`.
@@ -277,8 +277,7 @@ Feast (feature store), Pandera (validation de schémas), pytest (tests).
 - **Fichiers joints** : `ATTACHMENTS_DIR` (défaut `data/attachments`), hors
   dossier public, extensions + 5 Mo max, téléchargement après contrôle
   des droits.
-- `X-API-Key` comparée à `PREDICTION_API_KEY` (env) reste acceptée pour les
-  accès machine (scripts, CI) → 401 sinon.
+- `X-API-Key` comparée à `PREDICTION_API_KEY` (env) : accès machine limité à `/predict`, `/predictions`, `/analyze` (rôle `api`, tout le reste → 403). Absente ou fausse → 401.
 - SQLite `data/processed/predictions.db` : table `predictions` avec
   `id, text, pred_category, category_confidence, urgency, model_version,
   prediction_ts` — chaque prédiction `/predict` y est enregistrée.
@@ -495,7 +494,7 @@ curl -X POST http://localhost:8000/predict -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
      -d '{"complaints":[{"id":"T1","text":"fraud on my card"}]}'
 # ou accès machine via clé API :
-curl -X POST http://localhost:8000/analyze -H "X-API-Key: changeme" \
+curl -X POST http://localhost:8000/analyze -H "X-API-Key: $env:PREDICTION_API_KEY" \
      -F "file=@ma_reclamations.csv"
 
 # ── MLflow registry (dans le conteneur) ────────────────
