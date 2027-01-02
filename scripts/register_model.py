@@ -92,7 +92,7 @@ def main() -> None:
             version=mv.version,
             stage="Staging",
         )
-        print(f"Modèle v{mv.version} enregistré → stage Staging")
+        print(f"Modèle v{mv.version} enregistré -> stage Staging")
         print(f"Run : {run.info.run_id} | F1 macro : {metrics['f1_macro']:.3f}")
 
 
